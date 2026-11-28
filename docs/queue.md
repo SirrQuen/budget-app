@@ -186,7 +186,7 @@ docs/tester-notes/README.md). Move a line out when it's sent.
 
 | Item | Since | Held until | Where |
 |---|---|---|---|
-| Drop migration 82's push-window scaffolding: `goals.funding_recurringid`, the mirror trigger (`trg_goals_mirror_funding`, `mirror_goal_funding()`) and `v_goal_monthly_holds`, all unread by the app since 82 | 2026-11-28 | One week after 82's deploy is live on production | docs/Goals-and-Import.md, rulings 2; migration 82's header |
+| Drop migration 82's push-window scaffolding: `goals.funding_recurringid`, the mirror trigger (`trg_goals_mirror_funding`, `mirror_goal_funding()`) and `v_goal_monthly_holds`, all unread by the app since 82 | 2026-11-28 | 2026-12-05: one week after 82's deploy (2026-11-28, `67e4481`) | docs/Goals-and-Import.md, rulings 2; migration 82's header |
 | `feat/linked-goals`: migration 52, a goal's progress read from a linked account | 2026-10-26 | After the beta. It must be re-derived on top of 53, 57 and everything since, not just given a new timestamp. | Findings, "Held branches that touch goals"; the branch's own commits |
 | `fix/policy-notice-by-email-or-app` (`b3fcae6`): the privacy policy's "Changes" clause and the terms' "Changes" clause say "by email or by a notice in the app" instead of "email" | 2026-11-16 | Bundle with the next policy-change email (likely public launch). Merging it without that email would itself break the current notice clause. The policy's "Last updated" dates stay as they are. | Findings, "Import deployed without the policy-change email" |
 
