@@ -1,7 +1,7 @@
 Sent:      2026-11-28
 Migration: 82
-Merge:     not yet
-Deployed:  not yet
+Merge:     67e4481 (feat/goal-multi-schedule, fast-forward; no merge commit)
+Deployed:  2026-11-28
 
 ---
 
