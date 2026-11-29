@@ -218,8 +218,8 @@ docs/tester-notes/README.md). Move a line out when it's sent.
 
 Listed so they aren't queued again.
 
-- **Excel (`.xlsx`) import (no migration).** Built 2026-11-29 on
-  `excel-import`, not yet pushed (Matt pushes). No longer deferred: the
+- **Excel (`.xlsx`) import (no migration).** Deployed 2026-11-29.
+  Main was fast-forwarded to `f59dff7` (`excel-import`) and pushed. No longer deferred: the
   Deferred row (recorded 2026-11-14, trigger "two testers ask") was
   dropped when Matt pulled it forward in docs/Goals-and-Import.md,
   Part C. `read-excel-file` 9.3.17, pinned exactly, dependencies pinned

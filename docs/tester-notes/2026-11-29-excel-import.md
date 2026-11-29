@@ -1,7 +1,7 @@
 Sent:      not yet
 Migration: none
 Merge:     f59dff7 (excel-import, fast-forward; no merge commit)
-Deployed:  not yet
+Deployed:  2026-11-29
 
 ---
 
