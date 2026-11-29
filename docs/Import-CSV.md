@@ -31,7 +31,7 @@ Import doesn't need to wait for a statement. Most banks let you download recent 
 - **PapaParse, pinned to an exact version.** Use the newest version that has been published for at least two weeks. 5.7.1 came out on 11 November. Brand-new releases are how npm supply-chain attacks spread, and a short wait costs nothing. Take 5.7.1 sooner only if it fixes an advisory.
 - Check PapaParse's GitHub advisory page before pinning (Claude Code's searches didn't reach it). Also check the licence and run `npm audit`. Same routine as dnd-kit.
 - **Not SheetJS from npm.** The npm package stopped at 0.18.5, which has two vulnerabilities that trigger on reading an untrusted file. Reading untrusted files is exactly what import does.
-- **Excel later**, if users ask: audit `read-excel-file` first. Record that in the Deferred section of `queue.md` with a revisit trigger: two or more testers asking for `.xlsx`.
+- **Excel later**, if users ask: audit `read-excel-file` first. Record that in the Deferred section of `queue.md` with a revisit trigger: two or more testers asking for `.xlsx`. *Built 2026-11-29 (docs/Goals-and-Import.md, Part C): `read-excel-file` 9.3.17, read in a Web Worker into the same Records; `lib/importXlsx.ts`, `lib/readXlsx.ts`.*
 
 ---
 

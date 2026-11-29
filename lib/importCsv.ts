@@ -290,6 +290,52 @@ export type ReadResult = {
 const cell = (record: readonly string[], i: number | null): string => (i === null ? "" : (record[i] ?? ""));
 const isBlank = (record: readonly string[]) => record.every((c) => c.trim() === "");
 
+// ---------------------------------------------------------------------
+// The header row (shared by the CSV and Excel readers)
+// ---------------------------------------------------------------------
+
+/** A header needs at least this many filled cells; a title line above it has fewer. */
+export const HEADER_MIN_FILLED = 2;
+
+const filledCells = (record: readonly string[]) => record.filter((c) => c.trim() !== "").length;
+
+/**
+ * The record the header is taken from: the first with at least two filled
+ * cells, so a one-cell title line ("Account activity") and blank lines above
+ * the header are passed over. Null when no record qualifies. A title with
+ * two cells is taken as the header; the person can pick another row.
+ */
+export function findHeaderRow(records: Records): number | null {
+  for (let i = 0; i < records.length; i++) if (filledCells(records[i]) >= HEADER_MIN_FILLED) return i;
+  return null;
+}
+
+/**
+ * The records with the header at index 0 and the original ROW NUMBERS kept:
+ * everything above the header becomes blank (skipped as blank lines are),
+ * nothing moves. With the header already first it's the same records.
+ * Merged-looking cells are not filled down: an empty cell stays empty.
+ */
+export function withHeaderAt(records: Records, index: number): Records {
+  if (index <= 0) return records;
+  const blank: readonly string[] = [];
+  // Index 0 is the header; indices 1..index (the rows above it, and the
+  // header's own place) are blank; every data row keeps its index.
+  return [records[index], ...Array.from({ length: index }, () => blank), ...records.slice(index + 1)];
+}
+
+export type HeaderCandidate = { index: number; row: number; cells: string[] };
+
+/** The rows the person can choose the header from: the first non-blank ones. */
+export function headerCandidates(records: Records, max = 15): HeaderCandidate[] {
+  const out: HeaderCandidate[] = [];
+  for (let i = 0; i < records.length && out.length < max; i++) {
+    const cells = records[i].map((c) => c.trim()).filter((c) => c !== "");
+    if (cells.length > 0) out.push({ index: i, row: i + 1, cells });
+  }
+  return out;
+}
+
 /** How many data records the file holds (the header and blank lines excluded). */
 export function countDataRecords(records: Records): number {
   let n = 0;

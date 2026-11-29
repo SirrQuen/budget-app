@@ -10,8 +10,11 @@ import {
   accountsInExport,
   countDataRecords,
   detectDateOrder,
+  findHeaderRow,
   guessColumns,
+  headerCandidates,
   isSorrelExport,
+  withHeaderAt,
   moneyOutExample,
   preselectExportAccount,
   readRows,
@@ -47,6 +50,8 @@ import {
   type RowCategory,
   type TransferMatch,
 } from "@/lib/importTransfers";
+import { XLSX_MESSAGES, applyCellErrors, sniffFile, type XlsxSheetInfo } from "@/lib/importXlsx";
+import { readXlsxInWorker } from "./readXlsxInWorker";
 import { findImportSameBill } from "@/lib/sameBill";
 import { importedThroughSentence } from "@/lib/importedThrough";
 import { formatAccountBalance, formatCurrency, formatDate, formatDayMonth } from "@/lib/format";
@@ -58,8 +63,13 @@ import { InfoIcon } from "@/components/ui/icons";
 import { useShowGoalCompletion } from "@/components/GoalCompletionHost";
 import { UndoImportButton } from "./UndoImportButton";
 
-// Import (docs/Import-CSV.md). The file is read HERE, in the browser: no
-// upload, no filename kept (it isn't even held in state), nothing logged.
+// Import (docs/Import-CSV.md; Excel: docs/Goals-and-Import.md, Part C). The
+// file is read HERE, in the browser: no upload, no filename kept, nothing
+// logged. A CSV is parsed by PapaParse in this tab; an .xlsx in a Web Worker
+// (./readXlsxInWorker.ts), into the same Records, and from there it is one
+// import path. The File itself is held only while the "switch to Excel?"
+// question is open, in a ref, and the workbook's bytes only while its sheet
+// can still be changed; both go once the import is saved.
 // Its descriptions and amounts stay on this device until the person
 // presses Import. The server hears from this component twice:
 //
@@ -86,6 +96,29 @@ import { UndoImportButton } from "./UndoImportButton";
 // (but a transfer's) and every transfer's other account.
 
 export type ImportAccount = { id: string; name: string; type: string };
+
+/** Which reader the person chose. Defaults to CSV every time: no storage key (ruled for Part C). */
+type FileType = "csv" | "xlsx";
+
+const FILE_TYPES: Record<FileType, { label: string; picker: string; accept: string; help: string }> = {
+  csv: {
+    label: "CSV",
+    picker: "CSV file",
+    accept: ".csv,text/csv,.txt",
+    help: "From a spreadsheet: File › Save As › CSV UTF-8.",
+  },
+  xlsx: {
+    label: "Excel (.xlsx)",
+    picker: "Excel file (.xlsx)",
+    accept: ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    help: "Sorrel reads .xlsx files, using the values Excel last saved. From an older .xls, in Excel: File › Save As › Excel Workbook (.xlsx).",
+  },
+};
+
+const MISMATCH: Record<FileType, { question: string; button: string }> = {
+  xlsx: { question: "This looks like an Excel file. Switch to Excel?", button: "Switch to Excel" },
+  csv: { question: "This looks like a CSV file. Switch to CSV?", button: "Switch to CSV" },
+};
 
 /** A row's kind, as the person sets it: Spending and Income are Expense and Income. */
 type RowKind = ImportType | "Transfer";
@@ -173,7 +206,18 @@ export function ImportFlow({
   importedThrough: Record<string, string>;
 }) {
   const [accountId, setAccountId] = useState(initialAccountId ?? "");
-  const [records, setRecords] = useState<Records | null>(null);
+  const [fileType, setFileType] = useState<FileType>("csv");
+  // The file as read (CSV or the chosen sheet), the row its header is
+  // taken from, and the Excel error rows. `records` is the view the rest of
+  // the import reads: header first, original row numbers kept.
+  const [raw, setRaw] = useState<Records | null>(null);
+  const [headerIndex, setHeaderIndex] = useState(0);
+  const [headerProblem, setHeaderProblem] = useState<string | null>(null);
+  const [errorRows, setErrorRows] = useState<readonly number[]>([]);
+  const [workbook, setWorkbook] = useState<{ bytes: ArrayBuffer; sheets: XlsxSheetInfo[]; sheetIndex: number } | null>(null);
+  const [reading, setReading] = useState(false);
+  const [mismatch, setMismatch] = useState<FileType | null>(null);
+  const mismatchFile = useRef<File | null>(null);
   const [own, setOwn] = useState(false);
   const [fileError, setFileError] = useState<string>();
   const [attemptKey, setAttemptKey] = useState("");
@@ -207,6 +251,10 @@ export function ImportFlow({
   const showCompletion = useShowGoalCompletion();
 
   const account = accounts.find((a) => a.id === accountId) ?? null;
+  const records: Records | null = useMemo(
+    () => (raw && headerProblem === null ? withHeaderAt(raw, headerIndex) : null),
+    [raw, headerIndex, headerProblem],
+  );
   const header = records?.[0] ?? [];
 
   function resetAnswers() {
@@ -223,23 +271,63 @@ export function ImportFlow({
 
   // ---- the file ------------------------------------------------------
 
-  async function onFile(file: File | undefined) {
+  function clearFile() {
     setFileError(undefined);
-    setRecords(null);
+    setRaw(null);
+    setHeaderIndex(0);
+    setHeaderProblem(null);
+    setErrorRows([]);
     setCols(null);
     setCtx(null);
     setCtxError(null);
     setDone(null);
     setSaveError(undefined);
+    setMismatch(null);
+    mismatchFile.current = null;
+  }
+
+  async function onFile(file: File | undefined, type: FileType = fileType) {
+    clearFile();
+    setWorkbook(null);
     if (!file) return;
 
     // The name is looked at, here, for its extension only -- never stored.
-    if (/\.(xlsx|xlsm|xls|numbers|ods)$/i.test(file.name)) {
-      setFileError("Sorrel reads CSV files. In Excel: File › Save As › CSV UTF-8.");
+    if (file.size > MAX_IMPORT_BYTES) {
+      setFileError(XLSX_MESSAGES.tooLarge);
       return;
     }
-    if (file.size > MAX_IMPORT_BYTES) {
-      setFileError("That file is larger than 5 MB. Split it into smaller files and import them one at a time.");
+    const kind = sniffFile(new Uint8Array(await file.slice(0, 512).arrayBuffer()));
+    if (kind === "ole" || /\.xls$/i.test(file.name)) {
+      setFileError(XLSX_MESSAGES.unreadable);
+      return;
+    }
+    if (/\.(numbers|ods)$/i.test(file.name)) {
+      setFileError("Sorrel reads CSV and Excel (.xlsx) files. Export this one as CSV or as an Excel Workbook (.xlsx), and choose it again.");
+      return;
+    }
+    const looksExcel = kind === "xlsx" || /\.(xlsx|xlsm)$/i.test(file.name);
+    if (type === "csv" && looksExcel) {
+      mismatchFile.current = file;
+      setMismatch("xlsx");
+      return;
+    }
+    if (type === "xlsx" && kind === "text") {
+      mismatchFile.current = file;
+      setMismatch("csv");
+      return;
+    }
+
+    if (type === "xlsx") {
+      setReading(true);
+      const bytes = await file.arrayBuffer();
+      const res = await readXlsxInWorker(bytes, null);
+      setReading(false);
+      if (!res.ok) {
+        setFileError(res.error);
+        return;
+      }
+      setWorkbook({ bytes, sheets: res.sheets, sheetIndex: res.sheetIndex });
+      startWith(res.records, findHeaderRow(res.records), res.errorRows);
       return;
     }
 
@@ -252,35 +340,85 @@ export function ImportFlow({
       setFileError("We couldn't read that as a CSV file: a quoted value isn't closed.");
       return;
     }
-    if (data.length < 2 || (data[0]?.length ?? 0) < 2) {
-      setFileError("We couldn't find columns and rows in that file. Is it a CSV with a header row?");
-      return;
-    }
-    const count = countDataRecords(data);
-    if (count === 0) {
-      setFileError("That file has a header row but no transactions.");
-      return;
-    }
-    if (count > MAX_IMPORT_ROWS) {
-      setFileError(`That file has ${count.toLocaleString("en-US")} rows. An import takes at most 5,000, so split it and import it in parts.`);
-      return;
-    }
+    startWith(data, findHeaderRow(data), []);
+  }
 
-    const isOwn = isSorrelExport(data[0]);
-    setOwn(isOwn);
-    setRecords(data);
-    setCols(isOwn ? null : emptyCols(data[0]));
+  function switchType() {
+    const to = mismatch;
+    const file = mismatchFile.current;
+    if (!to || !file) return;
+    setFileType(to);
+    void onFile(file, to);
+  }
+
+  /**
+   * The shared step after either reader: the header row (found, or picked),
+   * the row limit, then the questions start from nothing.
+   */
+  function startWith(data: Records, header: number | null, errs: readonly number[]) {
+    setRaw(data);
+    setErrorRows(errs);
+    setCols(null);
+    setCtx(null);
+    setCtxError(null);
     setMoneyOut(null);
     setOrderChoice(null);
     resetAnswers();
     setShowAll(false);
     setShowAllUnreadable(false);
     setAttemptKey(crypto.randomUUID());
-    if (isOwn && account) {
-      setExportKey(preselectExportAccount(accountsInExport(data), account));
-    } else {
-      setExportKey(null);
+    setExportKey(null);
+    setOwn(false);
+
+    if (header === null) {
+      setHeaderIndex(0);
+      setHeaderProblem(
+        data.length === 0
+          ? "That sheet has no rows to import."
+          : "We couldn't find a header row in that file: a row with at least two column names.",
+      );
+      return;
     }
+    setHeaderIndex(header);
+    const view = withHeaderAt(data, header);
+    const count = countDataRecords(view);
+    if (count === 0) {
+      setHeaderProblem(`Row ${header + 1} is the header, and there are no transactions below it.`);
+      return;
+    }
+    if (count > MAX_IMPORT_ROWS) {
+      setHeaderProblem(`That file has ${count.toLocaleString("en-US")} rows. An import takes at most 5,000, so split it and import it in parts.`);
+      return;
+    }
+    setHeaderProblem(null);
+    const isOwn = isSorrelExport(view[0]);
+    setOwn(isOwn);
+    setCols(isOwn ? null : emptyCols(view[0]));
+    if (isOwn && account) setExportKey(preselectExportAccount(accountsInExport(view), account));
+  }
+
+  function onHeader(index: number) {
+    if (raw) startWith(raw, index, errorRows);
+  }
+
+  async function onSheet(index: number) {
+    if (!workbook) return;
+    clearFile();
+    setReading(true);
+    const res = await readXlsxInWorker(workbook.bytes, index);
+    setReading(false);
+    if (!res.ok) {
+      setFileError(res.error);
+      return;
+    }
+    setWorkbook({ ...workbook, sheetIndex: res.sheetIndex });
+    startWith(res.records, findHeaderRow(res.records), res.errorRows);
+  }
+
+  function onFileType(type: FileType) {
+    setFileType(type);
+    clearFile();
+    setWorkbook(null);
   }
 
   function onAccount(id: string) {
@@ -321,10 +459,13 @@ export function ImportFlow({
 
   const read: ReadResult | null = useMemo(() => {
     if (!records) return null;
-    if (own) return readSorrelExport(records, { today });
-    if (!map || needOrder || mixedDates || needMoneyOut) return null;
-    return readRows(records, map, signed ? moneyOut : null, { today, order });
-  }, [records, own, map, needOrder, mixedDates, needMoneyOut, signed, moneyOut, order, today]);
+    let base: ReadResult;
+    if (own) base = readSorrelExport(records, { today });
+    else if (!map || needOrder || mixedDates || needMoneyOut) return null;
+    else base = readRows(records, map, signed ? moneyOut : null, { today, order });
+    // An Excel error cell's row is listed as couldn't-be-read, by its spreadsheet row number.
+    return applyCellErrors(base, errorRows, headerIndex + 1);
+  }, [records, own, map, needOrder, mixedDates, needMoneyOut, signed, moneyOut, order, today, errorRows, headerIndex]);
 
   // Rows for the chosen account. A Sorrel export names its accounts; the
   // person says which one this is.
@@ -680,8 +821,9 @@ export function ImportFlow({
         setSaveError(res.error);
         return;
       }
-      // Drop the file's rows from memory: it has done its job.
-      setRecords(null);
+      // Drop the file's rows (and a workbook's bytes) from memory: it has done its job.
+      setRaw(null);
+      setWorkbook(null);
       setCols(null);
       setDone({ importId: res.data.importId, rowCount: res.data.rowCount, accountName: account?.name ?? "", accountId });
       showCompletion(res.data.completion);
@@ -717,11 +859,29 @@ export function ImportFlow({
           Choose a file
         </h2>
         <p className={SUB}>
-          A CSV file from your bank, read on this device. Descriptions and amounts stay on your device until you confirm;
-          before that, Sorrel only checks the file&apos;s dates against your balance dates.
+          A CSV or Excel file from your bank, read on this device. Descriptions and amounts stay on your device until you
+          confirm; before that, Sorrel only checks the file&apos;s dates against your balance dates.
         </p>
 
         <div className="mt-4 flex max-w-md flex-col gap-4">
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="mb-1.5 text-sm font-medium text-ink-secondary">File type</legend>
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:gap-2">
+              {(Object.keys(FILE_TYPES) as FileType[]).map((t) => (
+                <label key={t} className={CHOICE}>
+                  <input
+                    type="radio"
+                    name="file-type"
+                    className="accent-action"
+                    checked={fileType === t}
+                    onChange={() => onFileType(t)}
+                  />
+                  {FILE_TYPES[t].label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
           <div className="flex flex-col gap-1.5">
             <label htmlFor="import-account" className="text-sm font-medium text-ink-secondary">
               Into which account
@@ -742,13 +902,13 @@ export function ImportFlow({
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="import-file" className="text-sm font-medium text-ink-secondary">
-              CSV file
+              {FILE_TYPES[fileType].picker}
             </label>
             <input
               id="import-file"
               type="file"
-              accept=".csv,text/csv,.txt"
-              disabled={accountId === ""}
+              accept={FILE_TYPES[fileType].accept}
+              disabled={accountId === "" || reading}
               onChange={(e) => {
                 void onFile(e.target.files?.[0]);
                 // So choosing the same file again re-reads it.
@@ -757,6 +917,7 @@ export function ImportFlow({
               className={`${FIELD_CLASS} file:mr-3 file:rounded-full file:border-0 file:bg-action file:px-3 file:py-1 file:text-sm file:font-semibold file:text-action-ink`}
             />
             {accountId === "" ? <p className="text-xs text-ink-muted">Choose the account first.</p> : null}
+            <p className="text-xs text-ink-muted">{FILE_TYPES[fileType].help}</p>
             <p className="text-xs text-ink-muted">
               No need to wait for a statement. Most banks let you download recent activity any time. Look for
               &quot;Download&quot; or &quot;Export&quot; on the account&apos;s activity page. Overlapping dates are
@@ -765,10 +926,52 @@ export function ImportFlow({
           </div>
         </div>
 
+        {reading ? (
+          <p className="mt-4 text-sm text-ink-secondary" role="status">
+            Reading the workbook…
+          </p>
+        ) : null}
+
+        {mismatch ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3" role="status">
+            <p className="flex items-start gap-2 text-sm text-ink-secondary">
+              <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+              {MISMATCH[mismatch].question}
+            </p>
+            <Button type="button" variant="secondary" onClick={switchType}>
+              {MISMATCH[mismatch].button}
+            </Button>
+          </div>
+        ) : null}
+
         {fileError ? (
           <div className="mt-4">
             <ErrorMessage severity="critical" message={fileError} />
           </div>
+        ) : null}
+
+        {workbook && workbook.sheets.length > 1 && !reading ? (
+          <div className="mt-4 flex max-w-md flex-col gap-1.5">
+            <label htmlFor="import-sheet" className="text-sm font-medium text-ink-secondary">
+              Which sheet
+            </label>
+            <select
+              id="import-sheet"
+              value={workbook.sheetIndex}
+              onChange={(e) => void onSheet(Number(e.target.value))}
+              className={FIELD_CLASS}
+            >
+              {workbook.sheets.map((s, i) => (
+                <option key={i} value={i}>
+                  {s.name} ({s.rowCount.toLocaleString("en-US")} {s.rowCount === 1 ? "row" : "rows"})
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : null}
+
+        {raw && !reading ? (
+          <HeaderRowChoice raw={raw} headerIndex={headerIndex} problem={headerProblem} onChange={onHeader} />
         ) : null}
       </section>
 
@@ -854,7 +1057,11 @@ export function ImportFlow({
                 </tr>
               </thead>
               <tbody>
-                {records.slice(1, 6).map((r, i) => (
+                {records
+                  .slice(1)
+                  .filter((r) => r.some((c) => c.trim() !== ""))
+                  .slice(0, 5)
+                  .map((r, i) => (
                   <tr key={i} className="border-b border-hairline/50 text-ink-secondary">
                     {header.map((_, c) => (
                       <td key={c} className="max-w-48 truncate px-2 py-1">
@@ -1116,6 +1323,58 @@ function readableDate(raw: string, order: DateOrder): string {
   const month = Number(order === "dmy" ? m[2] : m[1]);
   const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   return order === "dmy" ? `${day} ${names[month - 1]} ${m[3]}` : `${names[month - 1]} ${day}, ${m[3]}`;
+}
+
+/**
+ * Which row holds the column names. Found by the shared step (the first row
+ * with two or more filled cells, so a title line above is passed over), said
+ * plainly, and changeable: a two-cell title is taken as the header until the
+ * person picks the real one.
+ */
+function HeaderRowChoice({
+  raw,
+  headerIndex,
+  problem,
+  onChange,
+}: {
+  raw: Records;
+  headerIndex: number;
+  problem: string | null;
+  onChange: (index: number) => void;
+}) {
+  const candidates = useMemo(() => headerCandidates(raw), [raw]);
+  if (candidates.length === 0) {
+    return problem ? <p className="mt-4 text-sm text-ink-secondary">{problem}</p> : null;
+  }
+  const shown = candidates.some((c) => c.index === headerIndex)
+    ? candidates
+    : [...candidates, { index: headerIndex, row: headerIndex + 1, cells: [...(raw[headerIndex] ?? [])] }];
+  return (
+    <div className="mt-4 flex max-w-md flex-col gap-1.5">
+      <p className="text-sm text-ink-secondary">Using row {headerIndex + 1} as the header.</p>
+      <label htmlFor="import-header-row" className="text-xs font-medium text-ink-muted">
+        The column names are in
+      </label>
+      <select
+        id="import-header-row"
+        value={headerIndex}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className={FIELD_CLASS}
+      >
+        {shown.map((c) => (
+          <option key={c.index} value={c.index}>
+            Row {c.row}: {truncateCells(c.cells)}
+          </option>
+        ))}
+      </select>
+      {problem ? <p className="text-sm text-ink-secondary">{problem}</p> : null}
+    </div>
+  );
+}
+
+function truncateCells(cells: readonly string[]): string {
+  const text = cells.slice(0, 4).join(" · ");
+  return text.length > 60 ? `${text.slice(0, 59)}…` : text;
 }
 
 function ColumnSelect({

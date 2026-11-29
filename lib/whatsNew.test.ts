@@ -69,7 +69,7 @@ test("six lines at most, in order, no exclamation marks, each wired to what it n
   assert.ok(WHATS_NEW_ITEMS.length <= 6);
   assert.deepEqual(
     WHATS_NEW_ITEMS.map((i) => i.id),
-    ["recap", "tiles", "goal-schedules", "card-breakdown", "budgets", "plant"],
+    ["recap", "tiles", "goal-schedules", "card-breakdown", "excel-import", "plant"],
   );
   for (const item of WHATS_NEW_ITEMS) assert.doesNotMatch(item.text, /!/, item.text);
   const by = Object.fromEntries(WHATS_NEW_ITEMS.map((i) => [i.id, i.action]));
@@ -80,7 +80,7 @@ test("six lines at most, in order, no exclamation marks, each wired to what it n
   assert.deepEqual(by.plant, { kind: "none" });
   assert.deepEqual(by["goal-schedules"], { kind: "href", href: "/goals" });
   assert.deepEqual(by["card-breakdown"], { kind: "href", href: "/goals" });
-  assert.deepEqual(by.budgets, { kind: "href", href: "/budgets" });
+  assert.deepEqual(by["excel-import"], { kind: "href", href: "/import" });
 });
 
 test("the recap line promises a recap only to someone who logged enough for one", () => {

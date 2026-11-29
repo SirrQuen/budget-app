@@ -93,9 +93,13 @@ export const WHATS_NEW_ITEMS: readonly WhatsNewItem[] = [
     action: { kind: "href", href: "/goals" },
   },
   {
-    id: "budgets",
-    text: "Tap a budget to see its transactions. Finished schedules now move to Ended.",
-    action: { kind: "href", href: "/budgets" },
+    // Replaced the budgets line, 2026-11-29: after the recap (kept, as
+    // above) the oldest were budgets and plant (both 2026-11-23); budgets
+    // is the first of them. Excel import, no migration
+    // (docs/tester-notes/2026-11-29-excel-import.md).
+    id: "excel-import",
+    text: "Import now reads Excel files (.xlsx) as well as CSV.",
+    action: { kind: "href", href: "/import" },
   },
   {
     // The plant and its landscape are on this page: nothing to open.

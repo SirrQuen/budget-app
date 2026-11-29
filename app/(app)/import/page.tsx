@@ -7,7 +7,7 @@ import { getToday } from "@/lib/db/settings";
 import { UUID } from "@/lib/transactionFilters";
 import { ImportFlow } from "./ImportFlow";
 
-// Import transactions from a CSV (docs/Import-CSV.md). Reached from an
+// Import transactions from a CSV or Excel file (docs/Import-CSV.md; Excel: docs/Goals-and-Import.md, Part C). Reached from an
 // account's page (?account=<id>, that account preselected) or Settings >
 // Import. The file is read in the browser; see ImportFlow.
 export default async function ImportPage({ searchParams }: PageProps<"/import">) {
@@ -33,7 +33,7 @@ export default async function ImportPage({ searchParams }: PageProps<"/import">)
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Import transactions"
-        description="Bring in a CSV file from your bank instead of typing each transaction. You'll see exactly what it does to your balance before anything is saved."
+        description="Bring in a CSV or Excel (.xlsx) file from your bank instead of typing each transaction. You'll see exactly what it does to your balance before anything is saved."
         action={
           <Link
             href={back.href}
