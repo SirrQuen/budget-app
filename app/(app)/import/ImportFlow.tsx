@@ -139,7 +139,9 @@ const H2 = "text-base font-semibold text-ink";
 const SUB = "mt-1 max-w-prose text-sm text-ink-secondary";
 const CHOICE =
   "flex min-h-11 flex-1 cursor-pointer items-center gap-2 rounded-lg border border-field-border px-3 py-2 text-sm text-ink transition-colors duration-150 hover:bg-surface has-[:checked]:border-action has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-action";
-const SMALL_FIELD = `${FIELD_CLASS} sm:max-w-56`;
+// Every import control is at least 44px tall: a phone tap target (FIELD_CLASS alone is 38px).
+const IMPORT_FIELD = `${FIELD_CLASS} min-h-11`;
+const SMALL_FIELD = `${IMPORT_FIELD} sm:max-w-56`;
 const SHOW_ROWS = 200;
 const SHOW_UNREADABLE = 50;
 
@@ -213,6 +215,8 @@ export function ImportFlow({
   const [raw, setRaw] = useState<Records | null>(null);
   const [headerIndex, setHeaderIndex] = useState(0);
   const [headerProblem, setHeaderProblem] = useState<string | null>(null);
+  // Picking another header row starts the questions again; say so.
+  const [headerReset, setHeaderReset] = useState(false);
   const [errorRows, setErrorRows] = useState<readonly number[]>([]);
   const [workbook, setWorkbook] = useState<{ bytes: ArrayBuffer; sheets: XlsxSheetInfo[]; sheetIndex: number } | null>(null);
   const [reading, setReading] = useState(false);
@@ -276,6 +280,7 @@ export function ImportFlow({
     setRaw(null);
     setHeaderIndex(0);
     setHeaderProblem(null);
+    setHeaderReset(false);
     setErrorRows([]);
     setCols(null);
     setCtx(null);
@@ -398,7 +403,9 @@ export function ImportFlow({
   }
 
   function onHeader(index: number) {
-    if (raw) startWith(raw, index, errorRows);
+    if (!raw || index === headerIndex) return;
+    startWith(raw, index, errorRows);
+    setHeaderReset(true);
   }
 
   async function onSheet(index: number) {
@@ -886,7 +893,7 @@ export function ImportFlow({
             <label htmlFor="import-account" className="text-sm font-medium text-ink-secondary">
               Into which account
             </label>
-            <select id="import-account" value={accountId} onChange={(e) => onAccount(e.target.value)} className={FIELD_CLASS}>
+            <select id="import-account" value={accountId} onChange={(e) => onAccount(e.target.value)} className={IMPORT_FIELD}>
               <option value="">Choose an account…</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
@@ -914,7 +921,7 @@ export function ImportFlow({
                 // So choosing the same file again re-reads it.
                 e.target.value = "";
               }}
-              className={`${FIELD_CLASS} file:mr-3 file:rounded-full file:border-0 file:bg-action file:px-3 file:py-1 file:text-sm file:font-semibold file:text-action-ink`}
+              className={`${IMPORT_FIELD} file:mr-3 file:rounded-full file:border-0 file:bg-action file:px-3 file:py-1 file:text-sm file:font-semibold file:text-action-ink`}
             />
             {accountId === "" ? <p className="text-xs text-ink-muted">Choose the account first.</p> : null}
             <p className="text-xs text-ink-muted">{FILE_TYPES[fileType].help}</p>
@@ -959,7 +966,7 @@ export function ImportFlow({
               id="import-sheet"
               value={workbook.sheetIndex}
               onChange={(e) => void onSheet(Number(e.target.value))}
-              className={FIELD_CLASS}
+              className={IMPORT_FIELD}
             >
               {workbook.sheets.map((s, i) => (
                 <option key={i} value={i}>
@@ -971,7 +978,7 @@ export function ImportFlow({
         ) : null}
 
         {raw && !reading ? (
-          <HeaderRowChoice raw={raw} headerIndex={headerIndex} problem={headerProblem} onChange={onHeader} />
+          <HeaderRowChoice raw={raw} headerIndex={headerIndex} problem={headerProblem} reset={headerReset} onChange={onHeader} />
         ) : null}
       </section>
 
@@ -992,7 +999,7 @@ export function ImportFlow({
               id="export-account"
               value={exportKey ?? ""}
               onChange={(e) => setExportKey(e.target.value === "" ? null : e.target.value)}
-              className={FIELD_CLASS}
+              className={IMPORT_FIELD}
             >
               <option value="">Choose one…</option>
               {exportAccounts.map((a) => (
@@ -1335,11 +1342,14 @@ function HeaderRowChoice({
   raw,
   headerIndex,
   problem,
+  reset,
   onChange,
 }: {
   raw: Records;
   headerIndex: number;
   problem: string | null;
+  /** The person just picked this row: the answers below started again. */
+  reset: boolean;
   onChange: (index: number) => void;
 }) {
   const candidates = useMemo(() => headerCandidates(raw), [raw]);
@@ -1359,7 +1369,7 @@ function HeaderRowChoice({
         id="import-header-row"
         value={headerIndex}
         onChange={(e) => onChange(Number(e.target.value))}
-        className={FIELD_CLASS}
+        className={IMPORT_FIELD}
       >
         {shown.map((c) => (
           <option key={c.index} value={c.index}>
@@ -1367,6 +1377,12 @@ function HeaderRowChoice({
           </option>
         ))}
       </select>
+      {reset ? (
+        <p className="flex items-start gap-2 text-sm text-ink-secondary" role="status">
+          <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+          Your answers below were reset for the new header row.
+        </p>
+      ) : null}
       {problem ? <p className="text-sm text-ink-secondary">{problem}</p> : null}
     </div>
   );
@@ -1397,7 +1413,7 @@ function ColumnSelect({
       <label htmlFor={id} className="text-sm font-medium text-ink-secondary">
         {label}
       </label>
-      <select id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} className={FIELD_CLASS} required={required}>
+      <select id={id} value={value ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} className={IMPORT_FIELD} required={required}>
         <option value="">{required ? "Choose a column…" : "None"}</option>
         {header.map((h, i) => (
           <option key={i} value={i}>
@@ -1885,7 +1901,7 @@ function Review({
                   Set all {g.count} {g.type === "Income" ? "income" : "spending"} {g.count === 1 ? "row" : "rows"}
                   {g.name ? ` filed as ${g.name}` : g.count > 0 ? " with no category in the file" : ""} to
                 </label>
-                <select id={id} value={groupValue(g.rows)} onChange={(e) => e.target.value && onGroup(g.rows, e.target.value)} className={`${FIELD_CLASS} sm:max-w-xs`}>
+                <select id={id} value={groupValue(g.rows)} onChange={(e) => e.target.value && onGroup(g.rows, e.target.value)} className={`${IMPORT_FIELD} sm:max-w-xs`}>
                   <option value="">Choose a category…</option>
                   {options.map((c) => (
                     <option key={c.id} value={c.id}>
