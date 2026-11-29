@@ -1,7 +1,7 @@
 Sent:      not yet
 Migration: 83
-Merge:     not yet
-Deployed:  not yet
+Merge:     1844f60 (feat/debt-goal-breakdown, fast-forward; no merge commit)
+Deployed:  2026-11-29
 
 ---
 

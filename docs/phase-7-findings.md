@@ -3245,3 +3245,7 @@ v_card_goal_breakdown, two grant rows, six 2p rows).
 - rls-isolation-test.sql: 636 rows, 0 false, ALL PASS.
 - debt-goal-test.sql: 93 rows, 0 false, ALL PASS.
 - view-acl-check.sql (read-only): 22 views checked, 0 failed.
+
+**Production (ybdwqyihvbokowocvlgq), 2026-11-29, after 83** (pushed by
+Matt; main deployed at `1844f60`): view-acl-check.sql (read-only), 22
+views checked, 0 failed.
