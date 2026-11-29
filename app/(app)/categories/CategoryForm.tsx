@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useActionForm } from "@/components/useActionForm";
 import {
   createCategoryAction,
@@ -14,6 +14,10 @@ import { FormField, useFieldId } from "@/components/ui/FormField";
 import { Input, FIELD_CLASS } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
+import { CATEGORY_ROLE_OPTIONS } from "@/lib/categoryRole";
+
+const PILL =
+  "cursor-pointer rounded-full px-3 py-1.5 text-sm font-medium text-ink-secondary transition-colors duration-150 hover:text-ink has-[:checked]:bg-action has-[:checked]:text-action-ink has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-action has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-surface-raised";
 
 // Shared by the "Add category" flow and each row's "Edit" flow -- same
 // fields either way, just pre-filled and pointed at a different action when
@@ -37,6 +41,9 @@ export function CategoryForm({
   // The create form and any open edit row share a page -- see useFieldId.
   const fieldId = useFieldId();
   const wasPending = useRef(false);
+  // "Used for" belongs to expense categories only (categories.role,
+  // migration 83), so it follows the Type choice as it changes.
+  const [categoryType, setCategoryType] = useState(category?.category_type ?? "");
 
   useEffect(() => {
     if (wasPending.current && !pending && !state?.error) {
@@ -80,16 +87,14 @@ export function CategoryForm({
         <legend className="text-sm font-medium text-ink-secondary">Type</legend>
         <div className="inline-flex w-fit rounded-full border border-field-border bg-surface-raised p-1">
           {(["Income", "Expense"] as const).map((value) => (
-            <label
-              key={value}
-              className="cursor-pointer rounded-full px-3 py-1.5 text-sm font-medium text-ink-secondary transition-colors duration-150 hover:text-ink has-[:checked]:bg-action has-[:checked]:text-action-ink has-[:focus-visible]:outline-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-action has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-surface-raised"
-            >
+            <label key={value} className={PILL}>
               <input
                 type="radio"
                 name="category_type"
                 value={value}
                 required
                 defaultChecked={category?.category_type === value}
+                onChange={() => setCategoryType(value)}
                 className="sr-only"
               />
               {value}
@@ -97,6 +102,29 @@ export function CategoryForm({
           ))}
         </div>
       </fieldset>
+
+      {categoryType === "Expense" ? (
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="text-sm font-medium text-ink-secondary">Used for</legend>
+          <p className="text-sm text-ink-muted">
+            A debt goal that follows a card shows interest charges and fees on their own lines.
+          </p>
+          <div className="inline-flex w-fit flex-wrap rounded-3xl border border-field-border bg-surface-raised p-1">
+            {CATEGORY_ROLE_OPTIONS.map((option) => (
+              <label key={option.value || "neither"} className={PILL}>
+                <input
+                  type="radio"
+                  name="role"
+                  value={option.value}
+                  defaultChecked={(category?.role ?? "") === option.value}
+                  className="sr-only"
+                />
+                {option.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
 
       <FormField label="Group" htmlFor={fieldId("groupid")} required>
         <select

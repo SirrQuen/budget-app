@@ -3215,3 +3215,33 @@ day as a table, which was wrong: the wide table is the cash flow chart's
 screen-reader table, which is clipped and adds no width. A shorter figure
 may fit. The scenes banner is not involved.
 
+
+## rls-isolation-test.sql couldn't finish after migration 82 (2026-11-29)
+
+**Status:** fixed on branch `feat/debt-goal-breakdown`, not merged. Raised
+during Part A (2026-11-28) and again 2026-11-29, when the run after 83
+stopped at the same place. The fix asked for during Part A was never made:
+no commit, branch, stash or reflog entry carries it. `23dee8a` (Part A,
+82) is the only commit that touched the line, and it added the line.
+
+Section 8's SET NULL loop read
+`select ... r.goalid, r.userid from public.recurring_transactions r`
+inside a block that declares `r record` (the loop above it). PL/pgSQL
+resolves `r.goalid` to the variable, not the table alias, so the run
+raised `42703: record "r" has no field "goalid"` and returned no rows.
+So rls-isolation-test.sql has had no recorded pass since 81
+(606 rows, 0 false, ALL PASS, 2026-11-24). The alias is now `rt`. A scan
+of every `docs/*-test.sql` for a FROM/JOIN alias that matches a variable
+declared in its own block found no other case.
+
+Expected after 83: 636 rows, 0 false, ALL PASS. That's 606, plus 14 from
+82 (v_goal_hold_inputs' three view rows and its coverage row, one
+composite FK, one SET NULL, eight function grants), plus 16 from 83
+(six view rows and two coverage rows for v_card_goal_lines and
+v_card_goal_breakdown, two grant rows, six 2p rows).
+
+**Test runs, sorrel-dev (tztbebdzlezlhvsbylsf), 2026-11-29, after 83**
+(run by Matt):
+- rls-isolation-test.sql: 636 rows, 0 false, ALL PASS.
+- debt-goal-test.sql: 93 rows, 0 false, ALL PASS.
+- view-acl-check.sql (read-only): 22 views checked, 0 failed.

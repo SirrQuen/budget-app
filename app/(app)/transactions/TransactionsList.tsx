@@ -56,6 +56,9 @@ const AMOUNT_CELL =
 // term that only the saved row's notes would match drops the ghost, and the
 // real row appears once it saves.
 function matchesFilters(tx: PendingTransaction, filters: TransactionFilters, today: string) {
+  // A card line's rows are decided by its card's breakdown (migration 83);
+  // a ghost can't know, so it waits for the real row.
+  if (filters.goal) return false;
   const scope = activeFlowScope(filters, today);
   if (scope && !inFlowScope({ ...tx, transfer_group_id: null }, scope)) return false;
   if (filters.categoryid && tx.categoryid !== filters.categoryid) return false;

@@ -86,6 +86,10 @@
 --                 confirm_same_bill() and record_different_bill() refuse
 --                 B on A's rows like a made-up id; clear_different_bill()
 --                 as B leaves A's answer; A can answer A's own (the control)
+--   2p Where a card stands (migration 83): v_card_goal_lines and
+--                 v_card_goal_breakdown read as the caller (section 2
+--                 rows); card_goal_line_transactions() as B lists none of
+--                 A's rows, as for a made-up goal; A's own is the control
 --   2o Turn into a transfer (migration 80): make_transfer(),
 --                 undo_make_transfer() and separate_import_transfer()
 --                 refuse B on A's entries, accounts, conversions and
@@ -962,7 +966,9 @@ begin
     union all
     select 'goals_funding_recurringid_fkey', g.funding_recurringid, g.userid from public.goals g where g.id = v_goal_funded
     union all
-    select 'recurring_transactions_goalid_fkey', r.goalid, r.userid from public.recurring_transactions r where r.id = v_recur_goal
+    -- Aliased rt, not r: this block declares `r record` (the loop above),
+    -- and PL/pgSQL resolves r.goalid to that variable, not the table.
+    select 'recurring_transactions_goalid_fkey', rt.goalid, rt.userid from public.recurring_transactions rt where rt.id = v_recur_goal
   loop
     perform pg_temp.rec('8 composite FKs', v_row.fk, 'parent deleted: SET NULL nulls the reference only',
       'ref null, userid = A',
@@ -1560,6 +1566,115 @@ $$;
 
 
 -- ---------------------------------------------------------------------
+-- 2p -- Where a card stands (migration 83)
+--
+-- v_card_goal_lines and v_card_goal_breakdown are security_invoker views
+-- over goals, accounts, transactions and categories; RLS on each scopes
+-- them. A's goal follows A's card with one payment after the link (the
+-- link is moved back a day by the owner, so the payment is "after" it).
+-- They're read here, before section 5, so coverage counts them as
+-- tested ('2 views' rows, the section 1-2 pattern). Then
+-- card_goal_line_transactions(): B asking for A's goal's payments gets
+-- nothing, exactly as for a made-up goal; A's own call is the control.
+-- categories.role: B can't mark A's category (0 rows, A's unchanged); A
+-- can mark A's own (the control); and B's breakdown takes its
+-- interest/fees lines from B's categories only, never A's.
+-- ---------------------------------------------------------------------
+do $$
+declare
+  a      uuid := pg_temp.fx('A');
+  b      uuid := pg_temp.fx('B');
+  a_card uuid := gen_random_uuid();
+  a_debt uuid := gen_random_uuid();
+  b_card uuid := gen_random_uuid();
+  b_debt uuid := gen_random_uuid();
+  grp    uuid := gen_random_uuid();
+  r      record;
+  v_try  record;
+  v_truth bigint;
+  v_as_a  bigint;
+  v_as_b  bigint;
+  v_foreign bigint;
+begin
+  insert into public.accounts (id, userid, account_name, account_type, opening_balance, opening_date)
+  values (a_card, a, 'rls breakdown card', 'Credit Card', -300, current_date - 30);
+  insert into public.goals (id, userid, goal_name, goal_type, target_amount)
+  values (a_debt, a, 'rls breakdown payoff', 'Debt Payoff', 300);
+  perform pg_temp.become(a);
+  perform public.link_goal_to_card(a_debt, a_card);
+  perform pg_temp.unbecome();
+  perform set_config('sorrel.goal_link', 'on', true);
+  update public.goals set linked_at = linked_at - interval '1 day' where id = a_debt;
+  perform set_config('sorrel.goal_link', '', true);
+  insert into public.transactions (userid, accountid, amount, transaction_type, transaction_date, description, transfer_group_id)
+  values (a, pg_temp.fx('A_acct'), 50, 'Expense', current_date, 'rls breakdown payment', grp),
+         (a, a_card,               50, 'Income',  current_date, 'rls breakdown payment', grp);
+
+  for r in
+    select * from (values
+      ('v_card_goal_lines',     format('userid = %L', a), format('userid <> %L', b)),
+      ('v_card_goal_breakdown', format('userid = %L', a), format('userid <> %L', b))
+    ) as t(rel, a_rows, not_b_rows)
+  loop
+    v_truth   := pg_temp.count_as(null, format('select count(*) from public.%I where %s', r.rel, r.a_rows));
+    v_as_a    := pg_temp.count_as(a,    format('select count(*) from public.%I where %s', r.rel, r.a_rows));
+    v_as_b    := pg_temp.count_as(b,    format('select count(*) from public.%I where %s', r.rel, r.a_rows));
+    v_foreign := pg_temp.count_as(b,    format('select count(*) from public.%I where %s', r.rel, r.not_b_rows));
+    perform pg_temp.rec('2 views', r.rel, 'control: A sees own rows',
+      format('= owner count (%s), > 0', v_truth), v_as_a::text, v_as_a = v_truth and v_truth > 0);
+    perform pg_temp.rec('2 views', r.rel, 'B reads A''s rows',
+      '0', v_as_b::text || case when v_truth = 0 then ' (VACUOUS: A has no rows)' else '' end,
+      v_as_b = 0 and v_truth > 0);
+    perform pg_temp.rec('2 views', r.rel, 'B reads any row not B''s', '0', v_foreign::text, v_foreign = 0);
+  end loop;
+
+  v_as_b := pg_temp.count_as(b, format('select count(*) from public.card_goal_line_transactions(%L, ''payments'')', a_debt));
+  perform pg_temp.rec('2p card breakdown', 'card_goal_line_transactions()', 'B lists A''s goal''s payments',
+    '0', v_as_b::text, v_as_b = 0);
+  v_as_b := pg_temp.count_as(b, format('select count(*) from public.card_goal_line_transactions(%L, ''payments'')', gen_random_uuid()));
+  perform pg_temp.rec('2p card breakdown', 'card_goal_line_transactions()', 'B lists a made-up goal''s payments (the oracle baseline)',
+    '0', v_as_b::text, v_as_b = 0);
+  v_as_a := pg_temp.count_as(a, format('select count(*) from public.card_goal_line_transactions(%L, ''payments'')', a_debt));
+  perform pg_temp.rec('2p card breakdown', 'card_goal_line_transactions()', 'control: A lists A''s own payments',
+    '1', v_as_a::text, v_as_a = 1);
+
+  -- categories.role (83): B can't mark A's category; A can mark A's own.
+  select * into v_try from pg_temp.try_as(b, format('update public.categories set role = ''fees'' where id = %L', pg_temp.fx('A_groceries')));
+  perform pg_temp.rec('2p card breakdown', 'categories.role', 'B marks A''s category as fees',
+    '0 rows; A''s role still null',
+    coalesce(v_try.state, v_try.n::text || ' rows') || '; role ' || coalesce((select role from public.categories where id = pg_temp.fx('A_groceries')), 'null'),
+    v_try.state is null and v_try.n = 0
+      and (select role from public.categories where id = pg_temp.fx('A_groceries')) is null);
+  select * into v_try from pg_temp.try_as(a, format('update public.categories set role = ''fees'' where id = %L', pg_temp.fx('A_groceries')));
+  perform pg_temp.rec('2p card breakdown', 'categories.role', 'control: A marks A''s own category as fees',
+    '1 row; role fees',
+    coalesce(v_try.state, v_try.n::text || ' rows') || '; role ' || coalesce((select role from public.categories where id = pg_temp.fx('A_groceries')), 'null'),
+    v_try.state is null and v_try.n = 1
+      and (select role from public.categories where id = pg_temp.fx('A_groceries')) = 'fees');
+
+  -- B's breakdown reads only B's categories' roles: with B's own roles
+  -- cleared (owner) and A's category marked, B's card shows neither line.
+  insert into public.accounts (id, userid, account_name, account_type, opening_balance, opening_date)
+  values (b_card, b, 'rls b breakdown card', 'Credit Card', -300, current_date - 30);
+  insert into public.goals (id, userid, goal_name, goal_type, target_amount)
+  values (b_debt, b, 'rls b breakdown payoff', 'Debt Payoff', 300);
+  perform pg_temp.become(b);
+  perform public.link_goal_to_card(b_debt, b_card);
+  perform pg_temp.unbecome();
+  update public.categories set role = null where userid = b and role is not null;
+  update public.categories set role = 'interest' where id = pg_temp.fx('A_rent');
+  v_as_b := pg_temp.count_as(b, format(
+    'select count(*) from public.v_card_goal_breakdown where goal_id = %L and not has_interest_category and not has_fees_category', b_debt));
+  perform pg_temp.rec('2p card breakdown', 'v_card_goal_breakdown', 'B''s card shows no interest or fees line from A''s marked categories',
+    '1 (has_interest_category and has_fees_category both false)', v_as_b::text, v_as_b = 1);
+
+  -- Put A's categories back for the sections after this one.
+  update public.categories set role = null where id in (pg_temp.fx('A_groceries'), pg_temp.fx('A_rent'));
+end
+$$;
+
+
+-- ---------------------------------------------------------------------
 -- 5 Coverage
 --
 -- Fails when a migration adds a table or view this file doesn't test.
@@ -1717,6 +1832,9 @@ begin
       ('public.occurrence_goal()',                               'authenticated', false),
       ('public.mirror_goal_funding()',                           'anon',          false),
       ('public.mirror_goal_funding()',                           'authenticated', false),
+      -- Migration 83: the rows behind one line of a card's breakdown.
+      ('public.card_goal_line_transactions(uuid,text)',          'anon',          false),
+      ('public.card_goal_line_transactions(uuid,text)',          'authenticated', true),
       ('public.refuse_card_with_schedules()',                    'anon',          false),
       ('public.refuse_card_with_schedules()',                    'authenticated', false),
       -- "Is this the same bill?" (migration 66). Signed-in only; the
@@ -2502,7 +2620,7 @@ with expected_sections(s) as (
   select unnest(array['1 reads', '2 views', '2c money functions', '2d function grants',
                       '2e waitlist', '2f definer writes', '2g same-bill answers',
                       '2h import', '2i goal links', '2j card goals', '2k month story',
-                      '2l goal pace', '2m beta applications', '2n signup alerts', '2o turn into transfer', '3 writes', '4 cross-tenant refs', '5 coverage',
+                      '2l goal pace', '2m beta applications', '2n signup alerts', '2o turn into transfer', '2p card breakdown', '3 writes', '4 cross-tenant refs', '5 coverage',
                       '6 same-user writes', '7 trigger oracles', '8 composite FKs'])
 ),
 tally as (

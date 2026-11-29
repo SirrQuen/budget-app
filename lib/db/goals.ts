@@ -8,6 +8,7 @@ import type { SameMoneyPair } from "@/lib/goalLinks";
 import { isLiabilityAccountType } from "@/lib/accountOptions";
 import { parseGoalPace, type GoalPace } from "@/lib/goalPace";
 import { parseAmountBasis, type AmountBasis } from "@/lib/amountBasis";
+import type { CardBreakdown } from "@/lib/cardBreakdown";
 
 type GoalRow = Database["public"]["Tables"]["goals"]["Row"];
 type GoalInsert = Database["public"]["Tables"]["goals"]["Insert"];
@@ -631,4 +632,71 @@ export async function getGoalPace(): Promise<DbResult<Map<string, GoalPace>>> {
     byGoal.set(pace.goalId, pace);
   }
   return { data: byGoal, error: null };
+}
+
+type CardBreakdownRow = Database["public"]["Views"]["v_card_goal_breakdown"]["Row"];
+
+const CARD_BREAKDOWN_SELECT =
+  "goal_id, link_day, started_at, payments, charges, interest, fees, advances, credits, owes_now, remainder, added_since_start, has_interest_category, has_fees_category";
+
+function toCardBreakdown(row: Partial<CardBreakdownRow>): CardBreakdown | null {
+  if (!row.goal_id || !row.link_day || row.started_at == null || row.owes_now == null) return null;
+  return {
+    goalId: row.goal_id,
+    linkDay: row.link_day,
+    startedAt: Number(row.started_at),
+    payments: Number(row.payments ?? 0),
+    charges: Number(row.charges ?? 0),
+    interest: Number(row.interest ?? 0),
+    fees: Number(row.fees ?? 0),
+    advances: Number(row.advances ?? 0),
+    credits: Number(row.credits ?? 0),
+    owesNow: Number(row.owes_now),
+    remainder: Number(row.remainder ?? 0),
+    addedSinceStart: Number(row.added_since_start ?? 0),
+    hasInterestCategory: row.has_interest_category === true,
+    hasFeesCategory: row.has_fees_category === true,
+  };
+}
+
+/**
+ * "Where it stands" for every goal that follows a card (v_card_goal_breakdown,
+ * migration 83), keyed by goal id. Every figure is made in SQL from the rows
+ * the card's balance counts; nothing here adds anything up.
+ */
+export async function listCardBreakdowns(): Promise<DbResult<Map<string, CardBreakdown>>> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("v_card_goal_breakdown").select(CARD_BREAKDOWN_SELECT);
+  if (error) {
+    return { data: null, error: describeReadError(error, "goals") };
+  }
+  const byGoal = new Map<string, CardBreakdown>();
+  for (const row of data) {
+    const b = toCardBreakdown(row);
+    if (b) byGoal.set(b.goalId, b);
+  }
+  return { data: byGoal, error: null };
+}
+
+/** One followed goal's breakdown, with the goal's and card's names, for a line's drill-down header. */
+export async function getCardBreakdown(
+  goalId: string,
+): Promise<DbResult<{ breakdown: CardBreakdown; goalName: string; cardName: string } | null>> {
+  const supabase = await createClient();
+  const [breakdownRes, goalRes] = await Promise.all([
+    supabase.from("v_card_goal_breakdown").select(CARD_BREAKDOWN_SELECT).eq("goal_id", goalId).maybeSingle(),
+    supabase.from("v_goal_progress").select("goal_name, linked_account_name").eq("goal_id", goalId).maybeSingle(),
+  ]);
+  if (breakdownRes.error) return { data: null, error: describeReadError(breakdownRes.error, "goals") };
+  if (goalRes.error) return { data: null, error: describeReadError(goalRes.error, "goals") };
+  const breakdown = breakdownRes.data ? toCardBreakdown(breakdownRes.data) : null;
+  if (!breakdown) return { data: null, error: null };
+  return {
+    data: {
+      breakdown,
+      goalName: goalRes.data?.goal_name ?? "this goal",
+      cardName: goalRes.data?.linked_account_name ?? "the card",
+    },
+    error: null,
+  };
 }

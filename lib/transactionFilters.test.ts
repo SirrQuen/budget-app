@@ -7,8 +7,10 @@ import {
   buildSearchOr,
   escapeLike,
   hasActiveFilters,
+  listReadOptions,
   MAX_SEARCH_LENGTH,
   monthRange,
+  narrowsCardLine,
   parsePage,
   parseSearchAmount,
   parseTransactionFilters,
@@ -34,7 +36,26 @@ test("parse: valid values pass, junk is dropped", () => {
     q: "rent",
     flow: "",
     period: "",
+    goal: "",
+    line: "",
   });
+});
+
+test("a card line's drill-down: goal and line together or not at all", () => {
+  for (const bad of [{ goal: ID }, { line: "payments" }, { goal: "nope", line: "payments" }, { goal: ID, line: "remainder" }]) {
+    const f = parseTransactionFilters(bad);
+    assert.deepEqual([f.goal, f.line], ["", ""], JSON.stringify(bad));
+  }
+  const f = parseTransactionFilters({ goal: ID, line: "interest" });
+  assert.deepEqual([f.goal, f.line], [ID, "interest"]);
+  assert.equal(hasActiveFilters(f), true);
+  assert.equal(buildListHref("/transactions", f), `/transactions?goal=${ID}&line=interest`);
+  assert.deepEqual(listReadOptions(f, "2026-11-29"), { cardLine: { goalId: ID, line: "interest" } });
+  // Other filters narrow it, and then the list no longer adds up to the line.
+  assert.equal(narrowsCardLine(f), false);
+  const narrowed = parseTransactionFilters({ goal: ID, line: "interest", q: "late" });
+  assert.equal(narrowsCardLine(narrowed), true);
+  assert.deepEqual(listReadOptions(narrowed, "2026-11-29"), { q: "late", cardLine: { goalId: ID, line: "interest" } });
 });
 
 test("parse: an unknown type is no type; a repeated param is ignored", () => {

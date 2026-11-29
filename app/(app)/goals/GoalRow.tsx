@@ -30,6 +30,8 @@ import { GoalForm } from "./GoalForm";
 import { GoalCompletePanel } from "./GoalCompletePanel";
 import { GoalPaceLine } from "./GoalPaceLine";
 import type { GoalPace } from "@/lib/goalPace";
+import { cardSummary, type CardBreakdown } from "@/lib/cardBreakdown";
+import { WhereItStands } from "./WhereItStands";
 import { NEW_GOAL_EVENT } from "./CreateGoalForm";
 
 const fieldClassName = `w-full ${FIELD_EDGE} bg-surface px-3 py-2 text-sm text-ink`;
@@ -66,6 +68,7 @@ export function GoalRow({
   fundingTransfers,
   cards = [],
   pace = null,
+  breakdown = null,
 }: {
   goal: GoalProgress;
   contributions: GoalContribution[];
@@ -83,12 +86,15 @@ export function GoalRow({
   cards?: FollowableCard[];
   /** The history pace (goal_pace(), migration 72); null shows no line. */
   pace?: GoalPace | null;
+  /** Where a followed card stands (v_card_goal_breakdown, migration 83); null when unread or not following. */
+  breakdown?: CardBreakdown | null;
   /** completed_at as the user's calendar day, or null while not complete. */
   completedOn: string | null;
 }) {
   const today = useToday();
   const [contributing, setContributing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [showStands, setShowStands] = useState(false);
   const [state, action, pending, submit] = useActionForm<ContributeActionState>(
     contributeToGoalAction,
     undefined,
@@ -225,6 +231,7 @@ export function GoalRow({
   const remaining = goal.remaining_amount ?? 0;
   const pct = goal.pct_complete ?? 0;
   const goalName = goal.goal_name ?? "this goal";
+  const summary = follows && breakdown ? cardSummary(breakdown, goal.is_paid_off === true) : null;
 
   if (editing) {
     return (
@@ -343,27 +350,45 @@ export function GoalRow({
       ) : null}
 
       {follows ? (
-        // The figure never comments on its direction: "$1,240 to go",
-        // never "behind" -- and the meter never turns red.
+        // The figure never comments on its direction: "Owes $2,198", never
+        // "behind" -- and above where it started is a plain fact, in
+        // neutral ink. The meter never turns red.
         <div className="flex flex-col gap-1 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-ink-secondary">
-              {formatCurrency(contributed)} of {formatCurrency(goal.starting_balance ?? 0)} paid off
-            </span>
-            <span className="text-ink-secondary">
+          {goal.is_paid_off ? (
+            <span className="inline-flex flex-wrap items-center gap-1 text-ink-secondary">
               {/* Paid off is the only state at 100% (v_goal_progress.is_paid_off):
                   the date appears once completion is recorded. */}
-              {goal.is_paid_off ? (
-                <span className="inline-flex items-center gap-1">
-                  <SorrelFlower size={20} />
-                  {completedOn ? `Paid off on ${formatDate(completedOn)}` : "Paid off"}
-                </span>
-              ) : (
-                `${formatCurrency(remaining)} to go`
-              )}
+              <SorrelFlower size={20} />
+              {completedOn ? `Paid off on ${formatDate(completedOn)}.` : "Paid off."}
+              {summary ? ` ${summary.detail}` : null}
             </span>
-          </div>
+          ) : (
+            <>
+              <span className="text-base font-semibold text-ink">
+                {summary?.figure ?? `Owes ${formatCurrency(goal.owed_amount ?? remaining)}`}
+              </span>
+              {summary ? <span className="text-ink-secondary">{summary.detail}</span> : null}
+            </>
+          )}
           <p className="text-xs text-ink-muted">Follows the {cardName} balance in Sorrel.</p>
+          {breakdown ? (
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => setShowStands((v) => !v)}
+                aria-expanded={showStands}
+                aria-controls={`stands-${goal.goal_id}`}
+                className="-mx-2 inline-flex min-h-11 items-center gap-1 self-start rounded px-2 text-sm font-medium text-ink-secondary transition-colors duration-150 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              >
+                <ChevronDownIcon
+                  className={`h-4 w-4 motion-safe:transition-transform motion-safe:duration-150 ${showStands ? "rotate-180" : ""}`}
+                  aria-hidden="true"
+                />
+                Where it stands
+              </button>
+              {showStands ? <WhereItStands breakdown={breakdown} id={`stands-${goal.goal_id}`} /> : null}
+            </div>
+          ) : null}
         </div>
       ) : (
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">

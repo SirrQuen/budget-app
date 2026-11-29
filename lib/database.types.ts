@@ -204,6 +204,7 @@ export type Database = {
           icon: string | null
           id: string
           is_active: boolean
+          role: string | null
           userid: string
         }
         Insert: {
@@ -215,6 +216,7 @@ export type Database = {
           icon?: string | null
           id?: string
           is_active?: boolean
+          role?: string | null
           userid: string
         }
         Update: {
@@ -226,6 +228,7 @@ export type Database = {
           icon?: string | null
           id?: string
           is_active?: boolean
+          role?: string | null
           userid?: string
         }
         Relationships: [
@@ -315,6 +318,20 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "goals"
             referencedColumns: ["userid", "id"]
+          },
+          {
+            foreignKeyName: "goal_contributions_goalid_fkey"
+            columns: ["userid", "goalid"]
+            isOneToOne: false
+            referencedRelation: "v_card_goal_breakdown"
+            referencedColumns: ["userid", "goal_id"]
+          },
+          {
+            foreignKeyName: "goal_contributions_goalid_fkey"
+            columns: ["userid", "goalid"]
+            isOneToOne: false
+            referencedRelation: "v_card_goal_lines"
+            referencedColumns: ["userid", "goal_id"]
           },
           {
             foreignKeyName: "goal_contributions_goalid_fkey"
@@ -855,6 +872,20 @@ export type Database = {
             foreignKeyName: "recurring_transactions_goalid_fkey"
             columns: ["userid", "goalid"]
             isOneToOne: false
+            referencedRelation: "v_card_goal_breakdown"
+            referencedColumns: ["userid", "goal_id"]
+          },
+          {
+            foreignKeyName: "recurring_transactions_goalid_fkey"
+            columns: ["userid", "goalid"]
+            isOneToOne: false
+            referencedRelation: "v_card_goal_lines"
+            referencedColumns: ["userid", "goal_id"]
+          },
+          {
+            foreignKeyName: "recurring_transactions_goalid_fkey"
+            columns: ["userid", "goalid"]
+            isOneToOne: false
             referencedRelation: "v_goal_hold_inputs"
             referencedColumns: ["userid", "goalid"]
           },
@@ -1257,6 +1288,20 @@ export type Database = {
             foreignKeyName: "transactions_goalid_fkey"
             columns: ["userid", "goalid"]
             isOneToOne: false
+            referencedRelation: "v_card_goal_breakdown"
+            referencedColumns: ["userid", "goal_id"]
+          },
+          {
+            foreignKeyName: "transactions_goalid_fkey"
+            columns: ["userid", "goalid"]
+            isOneToOne: false
+            referencedRelation: "v_card_goal_lines"
+            referencedColumns: ["userid", "goal_id"]
+          },
+          {
+            foreignKeyName: "transactions_goalid_fkey"
+            columns: ["userid", "goalid"]
+            isOneToOne: false
             referencedRelation: "v_goal_hold_inputs"
             referencedColumns: ["userid", "goalid"]
           },
@@ -1526,6 +1571,70 @@ export type Database = {
           },
         ]
       }
+      v_card_goal_breakdown: {
+        Row: {
+          accountid: string | null
+          added_since_start: number | null
+          advances: number | null
+          charges: number | null
+          credits: number | null
+          fees: number | null
+          goal_id: string | null
+          has_fees_category: boolean | null
+          has_interest_category: boolean | null
+          interest: number | null
+          link_day: string | null
+          linked_at: string | null
+          owes_now: number | null
+          payments: number | null
+          remainder: number | null
+          started_at: number | null
+          userid: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goals_accountid_fkey"
+            columns: ["userid", "accountid"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["userid", "id"]
+          },
+          {
+            foreignKeyName: "goals_accountid_fkey"
+            columns: ["userid", "accountid"]
+            isOneToOne: false
+            referencedRelation: "v_account_balances"
+            referencedColumns: ["userid", "account_id"]
+          },
+          {
+            foreignKeyName: "goals_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      v_card_goal_lines: {
+        Row: {
+          amount: number | null
+          goal_id: string | null
+          line: string | null
+          transaction_date: string | null
+          transaction_id: string | null
+          transaction_type: string | null
+          userid: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "goals_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       v_category_activity: {
         Row: {
           category_id: string | null
@@ -1613,13 +1722,6 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "transactions_accountid_fkey"
-            columns: ["userid", "to_accountid"]
-            isOneToOne: false
-            referencedRelation: "accounts"
-            referencedColumns: ["userid", "id"]
-          },
-          {
-            foreignKeyName: "transactions_accountid_fkey"
             columns: ["userid", "accountid"]
             isOneToOne: false
             referencedRelation: "accounts"
@@ -1628,13 +1730,20 @@ export type Database = {
           {
             foreignKeyName: "transactions_accountid_fkey"
             columns: ["userid", "to_accountid"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["userid", "id"]
+          },
+          {
+            foreignKeyName: "transactions_accountid_fkey"
+            columns: ["userid", "accountid"]
             isOneToOne: false
             referencedRelation: "v_account_balances"
             referencedColumns: ["userid", "account_id"]
           },
           {
             foreignKeyName: "transactions_accountid_fkey"
-            columns: ["userid", "accountid"]
+            columns: ["userid", "to_accountid"]
             isOneToOne: false
             referencedRelation: "v_account_balances"
             referencedColumns: ["userid", "account_id"]
@@ -2122,6 +2231,38 @@ export type Database = {
       budget_status_rank: {
         Args: { p_budget: number; p_spend: number }
         Returns: number
+      }
+      card_goal_line_transactions: {
+        Args: { p_goal_id: string; p_line: string }
+        Returns: {
+          accountid: string
+          amount: number
+          anchor_answer_set_at: string | null
+          categoryid: string | null
+          counts_despite_anchor: boolean | null
+          created_at: string
+          description: string
+          goalid: string | null
+          id: string
+          idempotency_key: string | null
+          import_id: string | null
+          is_estimated: boolean
+          merchant: string | null
+          notes: string | null
+          payment_method: string | null
+          recurringid: string | null
+          transaction_date: string
+          transaction_type: string
+          transfer_group_id: string | null
+          updated_at: string
+          userid: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "transactions"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
       category_spend_between: {
         Args: { p_from: string; p_to: string }

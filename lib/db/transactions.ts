@@ -8,6 +8,7 @@ import type { ExportRow } from "@/lib/transactionExport";
 import type { FlowRow } from "@/lib/flowSummary";
 import { RECENT_DAYS, type RecentRow } from "@/lib/logAgain";
 import { addDaysISO } from "@/lib/date";
+import type { CardLine } from "@/lib/cardBreakdown";
 
 type TransactionRow = Database["public"]["Tables"]["transactions"]["Row"];
 type TransactionInsert = Database["public"]["Tables"]["transactions"]["Insert"];
@@ -48,6 +49,12 @@ export type ListTransactionsOptions = {
    * exact amount. Composes with every other filter. Server-side.
    */
   q?: string;
+  /**
+   * Only the rows behind one line of a followed card's breakdown
+   * (card_goal_line_transactions(), migration 83). The other filters
+   * narrow it.
+   */
+  cardLine?: { goalId: string; line: CardLine };
   /** 1-indexed. Defaults to 1. */
   page?: number;
 };
@@ -118,8 +125,24 @@ function groupIntoUnits(rows: UnitKeyRow[]): { unitKeys: string[]; idsByUnit: Ma
 /** The filters a transaction read can carry -- the list's, and the export's. */
 export type TransactionFilterOptions = Pick<
   ListTransactionsOptions,
-  "dateFrom" | "dateTo" | "categoryid" | "accountid" | "transaction_type" | "transfersOnly" | "excludeTransfers" | "q"
+  | "dateFrom"
+  | "dateTo"
+  | "categoryid"
+  | "accountid"
+  | "transaction_type"
+  | "transfersOnly"
+  | "excludeTransfers"
+  | "q"
+  | "cardLine"
 >;
+
+function transactionsSelect(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  columns: string,
+  count?: "exact",
+) {
+  return supabase.from("transactions").select(columns, count ? { count } : undefined);
+}
 
 /**
  * THE filter query: `select(columns)` on transactions with every filter
@@ -134,7 +157,13 @@ async function selectFiltered(
   columns: string,
   count?: "exact",
 ) {
-  let query = supabase.from("transactions").select(columns, count ? { count } : undefined);
+  // A card line's rows come from the breakdown's own classifier, as
+  // transactions rows, so every filter below applies to them unchanged.
+  let query = opts.cardLine
+    ? (supabase
+        .rpc("card_goal_line_transactions", { p_goal_id: opts.cardLine.goalId, p_line: opts.cardLine.line }, count ? { count } : undefined)
+        .select(columns) as unknown as ReturnType<typeof transactionsSelect>)
+    : transactionsSelect(supabase, columns, count);
 
   if (opts.dateFrom) {
     query = query.gte("transaction_date", opts.dateFrom);

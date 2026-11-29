@@ -1,14 +1,16 @@
 // The one filter model for the transaction list. /transactions and
 // /accounts/[id] are the same list with different starting filters, so the
 // URL <-> filters mapping lives here and nowhere else: account, category,
-// type, date range, text -- and the two scopes other screens open the list
-// with (a budget's drill-down, the dashboard's Income and Spending tiles).
+// type, date range, text -- and the scopes other screens open the list
+// with (a budget's drill-down, the dashboard's Income and Spending tiles,
+// a line of a debt goal's "Where it stands").
 // Pure -- no database, no React.
 
 import { addDaysISO, endOfMonthISO } from "@/lib/date";
 import type { DashboardRange } from "@/lib/dashboardRange";
 import { formatMonthName } from "@/lib/budgetMonth";
 import { formatDayMonthShort } from "@/lib/format";
+import { parseCardLine, type CardLine } from "@/lib/cardBreakdown";
 
 export type SearchParams = Record<string, string | string[] | undefined>;
 
@@ -24,6 +26,10 @@ export type TransactionFilters = {
   flow: "" | Flow;
   /** "YYYY-MM", or "YYYY-MM-DD..YYYY-MM-DD" for the dashboard's other ranges. Set only with `flow`. */
   period: string;
+  /** A followed card's goal whose breakdown line this lists (migration 83). Set only with `line`. */
+  goal: string;
+  /** That line: exactly its rows, card_goal_line_transactions(). Set only with `goal`. */
+  line: "" | CardLine;
 };
 
 /** Search text is capped so a pasted wall of text can't build a huge query. */
@@ -45,6 +51,10 @@ export function parseTransactionFilters(params: SearchParams): TransactionFilter
   const flowParam = params.flow === "income" || params.flow === "spending" ? params.flow : "";
   const periodParam = first(params.period);
   const flow = flowParam && isPeriod(periodParam) ? flowParam : "";
+  // Together or not at all, like a flow: a line without its goal is nothing.
+  const goalParam = first(params.goal);
+  const lineParam = parseCardLine(params.line);
+  const cardLine = UUID.test(goalParam) && lineParam !== null;
   return {
     dateFrom: ISO_DATE.test(dateFrom) ? dateFrom : "",
     dateTo: ISO_DATE.test(dateTo) ? dateTo : "",
@@ -55,6 +65,8 @@ export function parseTransactionFilters(params: SearchParams): TransactionFilter
     q: first(params.q).trim().slice(0, MAX_SEARCH_LENGTH),
     flow,
     period: flow ? periodParam : "",
+    goal: cardLine ? goalParam : "",
+    line: cardLine ? lineParam : "",
   };
 }
 
@@ -75,6 +87,7 @@ export function hasActiveFilters(f: TransactionFilters, lockedAccountId?: string
       f.type ||
       f.q ||
       f.flow ||
+      f.goal ||
       (f.accountid && f.accountid !== lockedAccountId),
   );
 }
@@ -93,7 +106,7 @@ export function buildListHref(
 ): string {
   const merged: Record<string, string> = { ...filters, ...overrides };
   const usp = new URLSearchParams();
-  for (const key of ["flow", "period", "dateFrom", "dateTo", "categoryid", "accountid", "type", "q", "page"]) {
+  for (const key of ["goal", "line", "flow", "period", "dateFrom", "dateTo", "categoryid", "accountid", "type", "q", "page"]) {
     const value = merged[key];
     if (value) usp.set(key, value);
   }
@@ -278,7 +291,13 @@ export function listReadOptions(filters: Partial<TransactionFilters>, today: str
     ...(type ? { transaction_type: type } : {}),
     ...(scope ? { excludeTransfers: true } : {}),
     ...(filters.q ? { q: filters.q } : {}),
+    ...(filters.goal && filters.line ? { cardLine: { goalId: filters.goal, line: filters.line } } : {}),
   };
+}
+
+/** Whether anything is narrowing a card line's drill-down, so its list no longer adds up to the line. */
+export function narrowsCardLine(f: TransactionFilters): boolean {
+  return Boolean(f.goal && (f.categoryid || f.accountid || f.type || f.q || f.dateFrom || f.dateTo));
 }
 
 /** Whether anything is narrowing a flow drill-down further. */

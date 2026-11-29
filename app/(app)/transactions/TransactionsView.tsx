@@ -4,14 +4,15 @@ import { getToday } from "@/lib/db/settings";
 import { summarizeFlow } from "@/lib/flowSummary";
 import { listCategories, listCategoriesForType } from "@/lib/db/categories";
 import { listAccounts } from "@/lib/db/accounts";
-import { listFollowedGoals, listGoalOptions } from "@/lib/db/goals";
+import { getCardBreakdown, listFollowedGoals, listGoalOptions } from "@/lib/db/goals";
+import { CARD_LINE_LABELS } from "@/lib/cardBreakdown";
 import { LoadError } from "@/components/ui/LoadError";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { InfoIcon } from "@/components/ui/icons";
 import { FIELD_EDGE } from "@/components/ui/Input";
 import { getBudgetsForMonth } from "@/lib/db/budgets";
 import { formatMonthYear } from "@/lib/budgetMonth";
-import { formatCurrency } from "@/lib/format";
+import { formatCurrency, formatDateShort } from "@/lib/format";
 import { getSameBillDeletePreviews } from "@/lib/db/sameBill";
 import { sameBillDeleteNotes } from "@/lib/sameBill";
 import { getTransferOrigins } from "@/lib/db/transferConversions";
@@ -23,6 +24,7 @@ import {
   hasActiveFilters,
   listReadOptions,
   MAX_SEARCH_LENGTH,
+  narrowsCardLine,
   narrowsFlow,
   periodLabels,
   parsePage,
@@ -61,6 +63,8 @@ export async function TransactionsView({
     filters.accountid = "";
     filters.flow = "";
     filters.period = "";
+    filters.goal = "";
+    filters.line = "";
   }
   const page = parsePage(searchParams);
   const accountid = lockedAccountId ?? filters.accountid;
@@ -85,6 +89,7 @@ export async function TransactionsView({
     drillBudgetsResult,
     flowRowsResult,
     narrowedRowsResult,
+    cardLineResult,
   ] = await Promise.all([
     listTransactions({
       ...listReadOptions({ ...filters, accountid }, today),
@@ -102,6 +107,10 @@ export async function TransactionsView({
       ? listFlowRows(listReadOptions({ flow: filters.flow, period: filters.period }, today))
       : Promise.resolve(null),
     narrowed ? listFlowRows(listReadOptions(filters, today)) : Promise.resolve(null),
+    // A line of a debt goal's "Where it stands" (migration 83): its figure
+    // heads the list, from the same breakdown the goal shows. A failed
+    // read loses only the header.
+    filters.goal ? getCardBreakdown(filters.goal) : Promise.resolve(null),
   ]);
 
   if (
@@ -167,6 +176,16 @@ export async function TransactionsView({
     ? { categoryName: drillCategoryName, monthLabel: formatMonthYear(drillMonth) }
     : undefined;
 
+  const cardLine =
+    filters.goal && filters.line && cardLineResult?.data
+      ? {
+          title: `${CARD_LINE_LABELS[filters.line]} on ${cardLineResult.data.cardName} since ${formatDateShort(cardLineResult.data.breakdown.linkDay)}`,
+          // The line's figure, only while nothing else narrows the list:
+          // then every row beneath adds up to it.
+          figure: narrowsCardLine(filters) ? null : formatCurrency(cardLineResult.data.breakdown[filters.line]),
+        }
+      : null;
+
   const flowSummary = flowRowsResult?.data ? summarizeFlow(flowRowsResult.data) : null;
   const flowLabels = flowScope ? periodLabels(filters.period, today) : null;
 
@@ -217,6 +236,21 @@ export async function TransactionsView({
         </div>
       ) : null}
 
+      {cardLine ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <h2 className="text-lg font-semibold text-ink">
+            {cardLine.title}
+            {cardLine.figure ? ` · ${cardLine.figure}` : ""}
+          </h2>
+          <Link
+            href="/goals"
+            className="inline-flex min-h-11 items-center rounded text-sm font-medium text-action transition-colors duration-150 hover:text-action-hover hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action focus-visible:ring-offset-2 focus-visible:ring-offset-page"
+          >
+            ← Back to goals
+          </Link>
+        </div>
+      ) : null}
+
       {flowScope && flowSummary && flowLabels ? (
         <FlowSummaryCard
           scope={flowScope}
@@ -250,6 +284,13 @@ export async function TransactionsView({
           <>
             <input type="hidden" name="flow" value={filters.flow} />
             <input type="hidden" name="period" value={filters.period} />
+          </>
+        ) : null}
+        {/* A card line's drill-down stays one while it's searched or narrowed. */}
+        {filters.goal ? (
+          <>
+            <input type="hidden" name="goal" value={filters.goal} />
+            <input type="hidden" name="line" value={filters.line} />
           </>
         ) : null}
 

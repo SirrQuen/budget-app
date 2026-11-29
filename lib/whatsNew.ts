@@ -83,9 +83,14 @@ export const WHATS_NEW_ITEMS: readonly WhatsNewItem[] = [
     action: { kind: "href", href: "/goals" },
   },
   {
-    id: "import",
-    text: "Imports get a category for every row, and transfers and card payments come in as transfers, so Safe to Spend may move.",
-    action: { kind: "href", href: "/import?from=transactions" },
+    // Replaced the import line, 2026-11-29: after the recap (kept: it
+    // announces something still to come, and drops itself after the 7th)
+    // the oldest were import, budgets and plant (all 2026-11-23); import
+    // is the first of them. Debt goals' "Where it stands" (migration 83,
+    // docs/tester-notes/2026-11-29-debt-goal-breakdown.md).
+    id: "card-breakdown",
+    text: "Debt goals now show where your card stands: payments, new charges and interest since you started.",
+    action: { kind: "href", href: "/goals" },
   },
   {
     id: "budgets",

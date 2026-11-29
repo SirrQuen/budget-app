@@ -3,6 +3,7 @@ import {
   getGoalContributions,
   getGoalLinkedTransactions,
   getGoalPace,
+  listCardBreakdowns,
   listFeedingSchedules,
   listFollowableCards,
   listUncountedOccurrences,
@@ -21,7 +22,7 @@ import { CreateGoalForm } from "./CreateGoalForm";
 import { GoalRow } from "./GoalRow";
 
 export default async function GoalsPage() {
-  const [progressResult, summaryResult, contributionsResult, timeZone, transfersResult, linkedResult, cardsResult, paceResult, safeResult] =
+  const [progressResult, summaryResult, contributionsResult, timeZone, transfersResult, linkedResult, cardsResult, paceResult, safeResult, breakdownsResult] =
     await Promise.all([
       getGoalProgress(),
       getGoalsSummary(),
@@ -42,6 +43,9 @@ export default async function GoalsPage() {
       // by, read from the projection itself, never re-derived. A failed
       // read only hides the line.
       getSafeToSpend(),
+      // "Where it stands" for each goal that follows a card (migration 83).
+      // A failed read falls back to the card's figures without a breakdown.
+      listCardBreakdowns(),
     ]);
 
   if (
@@ -152,6 +156,7 @@ export default async function GoalsPage() {
             fundingTransfers={transfersResult.data}
             cards={cardsResult.data ?? []}
             pace={paceResult.data?.get(goal.goal_id ?? "") ?? null}
+            breakdown={breakdownsResult.data?.get(goal.goal_id ?? "") ?? null}
             // completed_at is an instant; the day it names is the user's.
             completedOn={goal.completed_at ? todayInZone(timeZone, new Date(goal.completed_at)) : null}
           />

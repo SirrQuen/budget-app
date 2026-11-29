@@ -1,5 +1,5 @@
 -- =====================================================================
--- Debt goals that follow a card (migration 70)
+-- Debt goals that follow a card (migrations 70, 83)
 --
 --   npx supabase db query --remote=tztbebdzlezlhvsbylsf -f docs/debt-goal-test.sql
 --
@@ -47,6 +47,8 @@
 --  18  user_day() after migration 71 equals 70's inline expression for a
 --      null zone, an unknown name, a wrong-case name, no settings row and
 --      a real zone (which must move the day: the control).
+--  19-26  Part B, migration 83: the card's breakdown (see the header
+--      above section 19).
 -- =====================================================================
 
 begin;
@@ -426,9 +428,314 @@ begin
 end
 $$;
 
+-- =====================================================================
+-- Part B (migration 83): where the card stands
+--
+--  19  categories.role: new users get "Interest charges" (interest) and
+--      "Service Charges/Fees" (fees), and no other role; a role on an
+--      income category, an unknown role, and turning a role-holding
+--      category into income are refused (23514).
+--  20  The main card. $3,107 owed at the link (a $100 purchase a month
+--      back and a $7 charge on the link day, recorded before linking).
+--      The link is moved to noon on day L = today - 20 (owner, through
+--      70's gate); starting_balance is untouched. After it:
+--        payments  $550 = $200 hand transfer + $150 confirmed from a
+--                  schedule + $120 "Turn into a transfer" + $80 a
+--                  hand-logged card income joined by an import
+--        charges   $311 = $300 groceries (no role) + $11 on day L,
+--                  created after linked_at
+--        interest  $45, fees $35 (by role)
+--        advances  $60 (a transfer out of the card)
+--        credits   $75 = $25 refund + $50 income on the card that isn't
+--                  a transfer
+--        remainder $70 = a $40 back-dated charge before L + the $100
+--                  pre-link purchase edited to $130
+--      Owes $3,003, and the identity holds. The $7 day-L charge recorded
+--      before linked_at is in no line. Each line's drill-down rows
+--      (card_goal_line_transactions) sum to the line.
+--  21  A re-anchor after the link: the payment before the new balance
+--      date leaves Payments; the remainder carries the new balance.
+--  22  Balance above the start: meter 0%, owes - started = $310,
+--      payments $190.
+--  23  Paid off with no credit (owes $0) and with a $25 credit (owes
+--      -$25): paid off, identity holds.
+--  24  The identity for every followed goal of the user.
+--  25  RLS: another user sees no line, no breakdown, no drill-down row
+--      of my card.
+--  26  The two views carry production's ACL and are security_invoker;
+--      anon can't call the drill-down function.
+-- =====================================================================
+do $$
+declare
+  u       constant uuid := 'd9000000-0000-4000-8000-000000000001';
+  other   constant uuid := 'd9000000-0000-4000-8000-000000000002';
+  chk     constant uuid := 'd9000000-0000-4000-8000-000000000011';
+  bv      constant uuid := 'd9000000-0000-4000-8000-000000000051';
+  ra      constant uuid := 'd9000000-0000-4000-8000-000000000052';
+  hi      constant uuid := 'd9000000-0000-4000-8000-000000000053';
+  po1     constant uuid := 'd9000000-0000-4000-8000-000000000054';
+  po2     constant uuid := 'd9000000-0000-4000-8000-000000000055';
+  gb      constant uuid := 'd9000000-0000-4000-8000-000000000061';
+  g_ra    constant uuid := 'd9000000-0000-4000-8000-000000000062';
+  g_hi    constant uuid := 'd9000000-0000-4000-8000-000000000063';
+  g_po1   constant uuid := 'd9000000-0000-4000-8000-000000000064';
+  g_po2   constant uuid := 'd9000000-0000-4000-8000-000000000065';
+  r1      constant uuid := 'd9000000-0000-4000-8000-000000000071';
+  l_day   constant date := current_date - 20;
+  l_at    constant timestamptz := (current_date - 20)::timestamp + interval '12 hours';
+  groc    uuid;
+  int_cat uuid;
+  fee_cat uuid;
+  ref_cat uuid;
+  inc_cat uuid;
+  pre1    uuid;
+  same_b  uuid;
+  same_a  uuid;
+  src     uuid;
+  card_in uuid;
+  imp     uuid;
+  v       record;
+  t       text;
+  n       bigint;
+begin
+  -- Section 18 left this user on a UTC+14 zone; the link day below is
+  -- named in UTC, the session's day, as the header says.
+  update public.settings set timezone = null where userid = u;
+  perform pg_temp.become(u);
+
+  select id into groc    from public.categories where userid = u and category_name = 'Groceries';
+  select id into int_cat from public.categories where userid = u and category_name = 'Interest charges';
+  select id into fee_cat from public.categories where userid = u and category_name = 'Service Charges/Fees';
+  select id into ref_cat from public.categories where userid = u and category_name = 'Refunds & Reimbursements';
+  select id into inc_cat from public.categories where userid = u and category_name = 'Other Income';
+
+  -- 19 -----------------------------------------------------------------
+  perform pg_temp.rec('19 a new user gets Interest charges (interest) and Service Charges/Fees (fees)',
+    'Expense interest|Expense fees',
+    (select category_type || ' ' || role from public.categories where id = int_cat) || '|' ||
+    (select category_type || ' ' || role from public.categories where id = fee_cat));
+  select count(*) into n from public.categories where userid = u and role is not null;
+  perform pg_temp.rec('19 and no other category has a role', '2', n::text);
+  perform pg_temp.rec('19 a role on an income category is refused', '23514',
+    pg_temp.state_of(format('update public.categories set role = %L where id = %L', 'interest', inc_cat)));
+  perform pg_temp.rec('19 an unknown role is refused', '23514',
+    pg_temp.state_of(format('update public.categories set role = %L where id = %L', 'rent', groc)));
+  perform pg_temp.rec('19 a role-holding category can''t become income', '23514',
+    pg_temp.state_of(format('update public.categories set category_type = %L where id = %L', 'Income', int_cat)));
+
+  -- 20 -----------------------------------------------------------------
+  insert into public.accounts (id, userid, account_name, account_type, opening_balance, opening_date)
+  values (bv,  u, 'DG breakdown Visa', 'Credit Card', -3000, current_date - 60),
+         (ra,  u, 'DG re-anchor card', 'Credit Card', -800,  current_date - 60),
+         (hi,  u, 'DG above card',     'Credit Card', -1000, current_date - 60),
+         (po1, u, 'DG paid card',      'Credit Card', -500,  current_date - 60),
+         (po2, u, 'DG credit card',    'Credit Card', -500,  current_date - 60);
+  insert into public.goals (id, userid, goal_name, goal_type, target_amount)
+  values (gb,    u, 'Breakdown payoff', 'Debt Payoff', 3000),
+         (g_ra,  u, 'Re-anchor payoff', 'Debt Payoff', 800),
+         (g_hi,  u, 'Above payoff',     'Debt Payoff', 1000),
+         (g_po1, u, 'Paid payoff',      'Debt Payoff', 500),
+         (g_po2, u, 'Credit payoff',    'Debt Payoff', 500);
+
+  -- Before the link: a purchase a month back, and a charge on day L.
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, bv, groc, 100, 'Expense', current_date - 30, 'Pre-link purchase')
+  returning id into pre1;
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, bv, groc, 7, 'Expense', l_day, 'Day L, before linking')
+  returning id into same_b;
+
+  perform public.link_goal_to_card(gb, bv);
+  perform public.link_goal_to_card(g_ra, ra);
+  perform public.link_goal_to_card(g_hi, hi);
+  perform public.link_goal_to_card(g_po1, po1);
+  perform public.link_goal_to_card(g_po2, po2);
+
+  -- Owner: the link at noon on day L; the day-L charge recorded that
+  -- morning. Every row inserted from here is created after linked_at.
+  perform pg_temp.unbecome();
+  perform set_config('sorrel.goal_link', 'on', true);
+  update public.goals set linked_at = l_at where id in (gb, g_ra, g_hi, g_po1, g_po2);
+  perform set_config('sorrel.goal_link', '', true);
+  alter table public.transactions disable trigger trg_transactions_created_at;
+  update public.transactions set created_at = l_at - interval '4 hours' where id = same_b;
+  alter table public.transactions enable trigger trg_transactions_created_at;
+  insert into public.recurring_transactions
+    (id, userid, accountid, to_accountid, description, amount, frequency, next_run_date, start_date, next_due_date)
+  values (r1, u, chk, bv, 'Visa autopay', 150, 'Monthly', current_date + 10, current_date - 15, current_date + 10);
+  perform pg_temp.become(u);
+
+  select starting_balance::text into t from public.goals where id = gb;
+  perform pg_temp.rec('20 (fixture) started at $3,107, recorded once', '3107.00', t);
+
+  -- On day L after linked_at: a charge (created now, so after noon).
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, bv, groc, 11, 'Expense', l_day, 'Day L, after linking')
+  returning id into same_a;
+
+  -- Payments: by hand, confirmed from a schedule, turned into a
+  -- transfer, and joined by an import.
+  insert into public.transactions (userid, accountid, amount, transaction_type, transaction_date, description, transfer_group_id)
+  values (u, chk, 200, 'Expense', current_date - 15, 'Visa payment', 'd9000000-0000-4000-8000-0000000000a1'),
+         (u, bv,  200, 'Income',  current_date - 15, 'Visa payment', 'd9000000-0000-4000-8000-0000000000a1');
+  insert into public.transactions (userid, accountid, amount, transaction_type, transaction_date, description, transfer_group_id, recurringid)
+  values (u, chk, 150, 'Expense', current_date - 14, 'Visa autopay', 'd9000000-0000-4000-8000-0000000000a2', r1),
+         (u, bv,  150, 'Income',  current_date - 14, 'Visa autopay', 'd9000000-0000-4000-8000-0000000000a2', r1);
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, chk, groc, 120, 'Expense', current_date - 13, 'ONLINE PMT VISA')
+  returning id into src;
+  perform public.make_transfer(src, bv);
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, bv, inc_cat, 80, 'Income', current_date - 12, 'Visa payment by hand')
+  returning id into card_in;
+  select out_import_id into imp
+    from public.import_transactions(chk,
+      jsonb_build_array(jsonb_build_object('row', 2, 'date', (current_date - 11)::text, 'cents', 8000,
+        'type', 'Expense', 'description', 'AUTOPAY PAYMENT VISA',
+        'transfer', jsonb_build_object('other_accountid', bv, 'pair_with', card_in))),
+      null, null);
+  perform pg_temp.rec('20 (fixture) the import joined the hand-logged card income', 'true',
+    (select (transfer_group_id is not null)::text from public.transactions where id = card_in));
+
+  -- Charges, interest, fees, credits, a cash advance.
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, bv, groc,    300, 'Expense', current_date - 11, 'Groceries on the card'),
+         (u, bv, int_cat,  45, 'Expense', current_date - 10, 'Interest charge'),
+         (u, bv, fee_cat,  35, 'Expense', current_date - 10, 'Late fee'),
+         (u, bv, ref_cat,  25, 'Income',  current_date - 9,  'Merchant refund'),
+         (u, bv, inc_cat,  50, 'Income',  current_date - 9,  'Payment logged as income');
+  insert into public.transactions (userid, accountid, amount, transaction_type, transaction_date, description, transfer_group_id)
+  values (u, bv,  60, 'Expense', current_date - 8, 'Cash advance', 'd9000000-0000-4000-8000-0000000000a3'),
+         (u, chk, 60, 'Income',  current_date - 8, 'Cash advance', 'd9000000-0000-4000-8000-0000000000a3');
+
+  -- Before the link, entered now: a back-dated charge, and an edit.
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, bv, groc, 40, 'Expense', current_date - 25, 'Back-dated before the link');
+  update public.transactions set amount = 130 where id = pre1;
+
+  select * into v from public.v_card_goal_breakdown where goal_id = gb;
+  perform pg_temp.rec('20 started, link day', '3107.00|' || l_day::text,
+    v.started_at::numeric(12,2)::text || '|' || v.link_day::text);
+  perform pg_temp.rec('20 payments: transfer, schedule, turned into, import-joined', '550.00', v.payments::numeric(12,2)::text);
+  perform pg_temp.rec('20 new charges: a purchase with no role, and day L after linked_at', '311.00', v.charges::numeric(12,2)::text);
+  perform pg_temp.rec('20 interest and fees by role', '45.00|35.00',
+    v.interest::numeric(12,2)::text || '|' || v.fees::numeric(12,2)::text);
+  perform pg_temp.rec('20 cash advance', '60.00', v.advances::numeric(12,2)::text);
+  perform pg_temp.rec('20 credits: a refund and income that isn''t a transfer', '75.00', v.credits::numeric(12,2)::text);
+  perform pg_temp.rec('20 remainder: the back-dated row and the pre-link edit', '70.00', v.remainder::numeric(12,2)::text);
+  perform pg_temp.rec('20 owes now = the card''s balance = v_goal_progress', '3003.00|3003.00|3003.00',
+    v.owes_now::numeric(12,2)::text || '|' ||
+    (select (-balance)::numeric(12,2)::text from public.v_account_balances where account_id = bv) || '|' ||
+    (select owed_amount::numeric(12,2)::text from public.v_goal_progress where goal_id = gb));
+  perform pg_temp.rec('20 the identity', v.owes_now::numeric(12,2)::text,
+    (v.started_at - v.payments + v.charges + v.interest + v.fees + v.advances - v.credits + v.remainder)::numeric(12,2)::text);
+  perform pg_temp.rec('20 the roles are there to show', 'true|true',
+    v.has_interest_category::text || '|' || v.has_fees_category::text);
+  select string_agg(line, ',' order by line) into t from public.v_card_goal_lines where transaction_id in (same_b, same_a);
+  perform pg_temp.rec('20 day L: only the row created after linked_at is a line', 'charges', t);
+  select count(*) into n from public.v_card_goal_lines where goal_id = gb and transaction_id = pre1;
+  perform pg_temp.rec('20 the edited pre-link row is in no line', '0', n::text);
+
+  -- Each line's drill-down sums to it, and lists only the card's rows.
+  select count(*) into n
+    from (values ('payments', v.payments), ('charges', v.charges), ('interest', v.interest),
+                 ('fees', v.fees), ('advances', v.advances), ('credits', v.credits)) x(line, figure)
+   where coalesce((select sum(amount) from public.card_goal_line_transactions(gb, x.line)), 0) <> x.figure;
+  perform pg_temp.rec('20 every line''s drill-down sums to the line', '0', n::text);
+  select count(*) || '|' || count(*) filter (where accountid <> bv) into t
+    from public.card_goal_line_transactions(gb, 'payments');
+  perform pg_temp.rec('20 payments drill-down: four rows, all on the card', '4|0', t);
+  select count(*) into n from public.card_goal_line_transactions(gb, 'nonsense');
+  perform pg_temp.rec('20 an unknown line lists nothing', '0', n::text);
+
+  -- 21 -----------------------------------------------------------------
+  insert into public.transactions (userid, accountid, amount, transaction_type, transaction_date, description, transfer_group_id)
+  values (u, chk, 100, 'Expense', current_date - 5, 'Re-anchor card payment', 'd9000000-0000-4000-8000-0000000000a4'),
+         (u, ra,  100, 'Income',  current_date - 5, 'Re-anchor card payment', 'd9000000-0000-4000-8000-0000000000a4');
+  select payments::numeric(12,2)::text || '|' || remainder::numeric(12,2)::text into t
+    from public.v_card_goal_breakdown where goal_id = g_ra;
+  perform pg_temp.rec('21 (fixture) a payment after the link', '100.00|0.00', t);
+  -- "The card owes $650 as of two days ago."
+  update public.accounts set opening_balance = -650, opening_date = current_date - 2 where id = ra;
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, ra, groc, 20, 'Expense', current_date - 1, 'After the new balance');
+  select * into v from public.v_card_goal_breakdown where goal_id = g_ra;
+  perform pg_temp.rec('21 re-anchored: the earlier payment leaves Payments; the new balance is in the remainder',
+    '0.00|20.00|-150.00|670.00',
+    v.payments::numeric(12,2)::text || '|' || v.charges::numeric(12,2)::text || '|' ||
+    v.remainder::numeric(12,2)::text || '|' || v.owes_now::numeric(12,2)::text);
+
+  -- 22 -----------------------------------------------------------------
+  insert into public.transactions (userid, accountid, categoryid, amount, transaction_type, transaction_date, description)
+  values (u, hi, groc, 500, 'Expense', current_date - 3, 'Big purchase');
+  insert into public.transactions (userid, accountid, amount, transaction_type, transaction_date, description, transfer_group_id)
+  values (u, chk, 190, 'Expense', current_date - 2, 'Above card payment', 'd9000000-0000-4000-8000-0000000000a5'),
+         (u, hi,  190, 'Income',  current_date - 2, 'Above card payment', 'd9000000-0000-4000-8000-0000000000a5');
+  select * into v from public.v_card_goal_breakdown where goal_id = g_hi;
+  perform pg_temp.rec('22 above the start: added since the start, payments, remainder', '310.00|190.00|0.00',
+    v.added_since_start::numeric(12,2)::text || '|' || v.payments::numeric(12,2)::text || '|' ||
+    v.remainder::numeric(12,2)::text);
+  perform pg_temp.rec('22 the meter rests at 0%', '0.0',
+    (select pct_complete::text from public.v_goal_progress where goal_id = g_hi));
+
+  -- 23 -----------------------------------------------------------------
+  insert into public.transactions (userid, accountid, amount, transaction_type, transaction_date, description, transfer_group_id)
+  values (u, chk, 500, 'Expense', current_date - 1, 'Paid card payoff', 'd9000000-0000-4000-8000-0000000000a6'),
+         (u, po1, 500, 'Income',  current_date - 1, 'Paid card payoff', 'd9000000-0000-4000-8000-0000000000a6'),
+         (u, chk, 525, 'Expense', current_date - 1, 'Credit card overpay', 'd9000000-0000-4000-8000-0000000000a7'),
+         (u, po2, 525, 'Income',  current_date - 1, 'Credit card overpay', 'd9000000-0000-4000-8000-0000000000a7');
+  select b.owes_now::numeric(12,2)::text || '|' || b.payments::numeric(12,2)::text || '|' || b.remainder::numeric(12,2)::text
+         || '|' || p.is_paid_off::text || '|' || p.pct_complete::text
+    into t
+    from public.v_card_goal_breakdown b join public.v_goal_progress p on p.goal_id = b.goal_id
+   where b.goal_id = g_po1;
+  perform pg_temp.rec('23 paid off, no credit', '0.00|500.00|0.00|true|100.0', t);
+  perform pg_temp.rec('23 below the start, nothing is added', '0.00',
+    (select added_since_start::numeric(12,2)::text from public.v_card_goal_breakdown where goal_id = g_po2));
+  select b.owes_now::numeric(12,2)::text || '|' || b.payments::numeric(12,2)::text || '|' || b.remainder::numeric(12,2)::text
+         || '|' || p.is_paid_off::text || '|' || p.pct_complete::text
+    into t
+    from public.v_card_goal_breakdown b join public.v_goal_progress p on p.goal_id = b.goal_id
+   where b.goal_id = g_po2;
+  perform pg_temp.rec('23 paid off with a $25 credit', '-25.00|525.00|0.00|true|100.0', t);
+
+  -- 24 -----------------------------------------------------------------
+  select count(*) || '|' || count(*) filter (
+           where started_at - payments + charges + interest + fees + advances - credits + remainder <> owes_now)
+    into t
+    from public.v_card_goal_breakdown where userid = u;
+  perform pg_temp.rec('24 the identity holds for every followed goal (6: five here, one from 16)', '6|0', t);
+
+  -- 25 -----------------------------------------------------------------
+  perform pg_temp.unbecome();
+  perform pg_temp.become(other);
+  select (select count(*) from public.v_card_goal_lines where goal_id = gb) || '|' ||
+         (select count(*) from public.v_card_goal_breakdown where goal_id = gb) || '|' ||
+         (select count(*) from public.card_goal_line_transactions(gb, 'payments'))
+    into t;
+  perform pg_temp.rec('25 another user sees no line, breakdown or drill-down row of my card', '0|0|0', t);
+  perform pg_temp.unbecome();
+end
+$$;
+
+-- 26 -------------------------------------------------------------------
+select pg_temp.rec('26 v_card_goal_lines ACL',
+                   'postgres=arwdDxtm/postgres authenticated=rDxtm/postgres service_role=Dxtm/postgres',
+                   (select array_to_string(relacl, ' ') from pg_class where oid = 'public.v_card_goal_lines'::regclass));
+select pg_temp.rec('26 v_card_goal_breakdown ACL',
+                   'postgres=arwdDxtm/postgres authenticated=rDxtm/postgres service_role=Dxtm/postgres',
+                   (select array_to_string(relacl, ' ') from pg_class where oid = 'public.v_card_goal_breakdown'::regclass));
+select pg_temp.rec('26 both views are security_invoker', 'security_invoker=true|security_invoker=true',
+                   (select array_to_string(reloptions, ',') from pg_class where oid = 'public.v_card_goal_lines'::regclass)
+                   || '|' ||
+                   (select array_to_string(reloptions, ',') from pg_class where oid = 'public.v_card_goal_breakdown'::regclass));
+select pg_temp.rec('26 anon can''t call the drill-down; authenticated can', 'false|true',
+                   has_function_privilege('anon', 'public.card_goal_line_transactions(uuid,text)', 'execute')::text || '|' ||
+                   has_function_privilege('authenticated', 'public.card_goal_line_transactions(uuid,text)', 'execute')::text);
+
 -- The summary is the LAST row (CLAUDE.md, ruling 12 of
 -- docs/Goals-and-Import.md): ALL PASS only when every row is true AND all
--- 58 are present (section 18's loop records five). A run that errors
+-- 93 are present (section 18's loop records five). A run that errors
 -- part-way returns no rows at all.
 with tally as (
   select count(*) as total, count(*) filter (where not pass) as failed from dg_results
@@ -437,10 +744,10 @@ select check_ as check, expected, actual, pass
   from (select seq, check_, expected, actual, pass
           from dg_results
         union all
-        select 2147483647, 'SUMMARY', 'ALL PASS (58 rows, 0 false)',
+        select 2147483647, 'SUMMARY', 'ALL PASS (93 rows, 0 false)',
                t.total || ' rows, ' || t.failed || ' false -- '
-                 || case when t.failed = 0 and t.total = 58 then 'ALL PASS' else 'NOT PASSED' end,
-               t.failed = 0 and t.total = 58
+                 || case when t.failed = 0 and t.total = 93 then 'ALL PASS' else 'NOT PASSED' end,
+               t.failed = 0 and t.total = 93
           from tally t) x
  order by seq;
 

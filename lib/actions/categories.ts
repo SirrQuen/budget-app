@@ -5,6 +5,7 @@ import { createCategory, updateCategory, archiveCategory } from "@/lib/db/catego
 import type { TransactionType } from "@/lib/db/transactions";
 import { CATEGORY_COLOR_SWATCHES, type CategoryColorValue } from "@/lib/categoryOptions";
 import { CATEGORY_ICON_NAMES } from "@/components/ui/CategoryIcon";
+import { parseCategoryRole, type CategoryRole } from "@/lib/categoryRole";
 
 export type ActionState = { error?: string } | undefined;
 
@@ -18,6 +19,8 @@ type ParsedCategoryFields = {
   groupid: string;
   icon: string;
   color: CategoryColorValue;
+  /** Interest charges / Fees / neither (migration 83); always null for income. */
+  role: CategoryRole | null;
 };
 
 // Shared by create and update -- both forms offer the exact same fields, so
@@ -50,12 +53,18 @@ function parseCategoryFields(formData: FormData): ParsedCategoryFields | { error
     return { error: "Choose one of the provided colours." };
   }
 
+  const role = parseCategoryRole(formData.get("role"), category_type as TransactionType);
+  if ("error" in role) {
+    return role;
+  }
+
   return {
     category_name,
     category_type: category_type as TransactionType,
     groupid,
     icon,
     color: color as CategoryColorValue,
+    role: role.role,
   };
 }
 
@@ -75,6 +84,7 @@ export async function createCategoryAction(
   }
 
   revalidatePath("/categories");
+  revalidatePath("/goals");
 }
 
 export async function updateCategoryAction(
@@ -98,6 +108,8 @@ export async function updateCategoryAction(
   }
 
   revalidatePath("/categories");
+  // A role moves a card's charges between its breakdown's lines.
+  revalidatePath("/goals");
 }
 
 // Archives, never deletes -- transactions.categoryid is ON DELETE RESTRICT,
