@@ -11,10 +11,11 @@ import {
   VISITOR_FLIGHT_MS,
   VISITOR_PERCH,
   VISITOR_SEEN_KEY,
-  bandStamp,
+  VISITOR_SIZE,
   hasRoom,
   planVisitor,
   readVisitorState,
+  visitStamp,
   visitorForBand,
   writeVisitorKey,
   type Box,
@@ -37,7 +38,10 @@ const START_DELAY_MS = 0;
 const BEAT_MS = 400;
 
 // The ground the flight crosses, kept clear as well as the perch itself.
+// The hummingbird darts in from the upper right (app/globals.css,
+// visitor-fly-hummingbird), so its envelope reaches that way instead.
 const ENVELOPE = { left: 24, top: 56, right: 14, bottom: 12 } as const;
+const HUMMINGBIRD_ENVELOPE = { left: 8, top: 64, right: 88, bottom: 8 } as const;
 
 const TEXT_OR_CONTROL = "h1, p, button, a, input, select, textarea, [data-visitor-avoid]";
 
@@ -59,11 +63,16 @@ export function measureRoom(slot: HTMLElement | null): boolean {
   const dy = slot.closest(".dash-backdrop") ? window.scrollY : 0;
   const s = slot.getBoundingClientRect();
   if (s.width === 0 && s.height === 0) return false;
+  const hummingbird = slot.dataset.visitorKind === "hummingbird";
+  // The hummingbird hovers to the right of the plant: where the plant sits
+  // near the screen's edge (a phone), there is no room for it at all.
+  if (hummingbird && s.right > document.documentElement.clientWidth) return false;
+  const pad = hummingbird ? HUMMINGBIRD_ENVELOPE : ENVELOPE;
   const envelope: Box = {
-    left: s.left - ENVELOPE.left,
-    top: s.top - ENVELOPE.top,
-    right: s.right + ENVELOPE.right,
-    bottom: s.bottom + ENVELOPE.bottom,
+    left: s.left - pad.left,
+    top: s.top - pad.top,
+    right: s.right + pad.right,
+    bottom: s.bottom + pad.bottom,
   };
   const others: Box[] = [];
   for (const el of header.querySelectorAll(TEXT_OR_CONTROL)) {
@@ -95,11 +104,14 @@ type Stage = "idle" | "perched" | "arrive" | "leaving";
 export function Visitor({
   band,
   today,
+  kind: kindOverride,
   startDelayMs = START_DELAY_MS,
   measure = measureRoom,
 }: {
   /** The greeting's band, from the server (lib/timeOfDay, the user's zone). */
   band: TimeBand;
+  /** Who visits, when it isn't the band's own visitor: the Founding 50's hummingbird. */
+  kind?: VisitorKind;
   /** The user's calendar day (getToday()), for the per-band stamps. */
   today: string;
   /** Tests only. */
@@ -107,7 +119,7 @@ export function Visitor({
   /** Tests only: JSDOM can't lay anything out. */
   measure?: (slot: HTMLElement | null) => boolean;
 }) {
-  const kind = visitorForBand(band);
+  const kind = kindOverride ?? visitorForBand(band);
   const reduced = useReducedMotion();
   const [stage, setStage] = useState<Stage>("idle");
   const [room, setRoom] = useState(false);
@@ -135,7 +147,7 @@ export function Visitor({
   // recorded only when an arrival actually starts.
   useEffect(() => {
     mountedAt.current = Date.now();
-    const plan = planVisitor(readVisitorState(), today, band, reduced);
+    const plan = planVisitor(readVisitorState(), today, band, reduced, kind);
     let cancelled = false;
     const cleanups: (() => void)[] = [];
     const later = (fn: () => void, ms: number) => {
@@ -166,7 +178,7 @@ export function Visitor({
           return;
         }
         if (!measure(slotRef.current)) return; // no room at this width: not at all
-        writeVisitorKey(VISITOR_SEEN_KEY, bandStamp(today, band));
+        writeVisitorKey(VISITOR_SEEN_KEY, visitStamp(today, band, kind));
         setLanded(false);
         setStage("arrive");
       };
@@ -189,7 +201,7 @@ export function Visitor({
       cancelAnimationFrame(frame);
       for (const fn of cleanups) fn();
     };
-  }, [band, today, reduced, startDelayMs, measure]);
+  }, [band, today, kind, reduced, startDelayMs, measure]);
 
   // Flight over: it can take a tap. A timer backs up animationend.
   useEffect(() => {
@@ -206,7 +218,7 @@ export function Visitor({
   }, [stage]);
 
   const sendAway = () => {
-    writeVisitorKey(VISITOR_AWAY_KEY, bandStamp(today, band));
+    writeVisitorKey(VISITOR_AWAY_KEY, visitStamp(today, band, kind));
     setStage(reduced ? "idle" : "leaving");
   };
 
@@ -217,9 +229,15 @@ export function Visitor({
       ref={slotRef}
       aria-hidden="true"
       data-visitor-slot=""
+      data-visitor-kind={kind}
       // The slot never takes a pointer; only the visitor's own box does.
-      className="pointer-events-none absolute flex h-12 w-11 origin-bottom items-end justify-center max-sm:scale-[0.85]"
-      style={{ left: `calc(${VISITOR_PERCH[kind].x}% - 22px)`, bottom: `${VISITOR_PERCH[kind].y}%` }}
+      className="pointer-events-none absolute flex origin-bottom items-end justify-center max-sm:scale-[0.85]"
+      style={{
+        width: VISITOR_SIZE[kind].w,
+        height: VISITOR_SIZE[kind].h,
+        left: `calc(${VISITOR_PERCH[kind].x}% - ${VISITOR_SIZE[kind].w / 2}px)`,
+        bottom: `${VISITOR_PERCH[kind].y}%`,
+      }}
     >
       {shown ? (
         <div
@@ -241,7 +259,8 @@ export function Visitor({
   );
 }
 
-// The four drawings, exactly as given in docs/Visitors.md. Only the light
+// The four drawings, exactly as given in docs/Visitors.md, and the
+// Founding 50's hummingbird exactly as the board draws it. Only the light
 // theme needed a change: parts the doc fixes at near-white (the butterfly's
 // body and antennae, the firefly's wings) use the ink token, so they stay
 // visible on a light page and are the doc's near-white on a dark one.
@@ -295,6 +314,8 @@ function Drawing({ kind, gradientId }: { kind: VisitorKind; gradientId: string }
           <ellipse cx="14" cy="19" rx="2.8" ry="3.2" fill="#F3CF7A" />
         </svg>
       );
+    case "hummingbird":
+      return <Hummingbird gradientId={gradientId} />;
     case "owl":
       return (
         <svg width="44" height="48" viewBox="0 0 44 48" aria-hidden="true" focusable="false">
@@ -318,4 +339,50 @@ function Drawing({ kind, gradientId }: { kind: VisitorKind; gradientId: string }
         </svg>
       );
   }
+}
+
+/**
+ * The ruby-throated hummingbird (docs/Founding-Gardeners.md, section 3; the
+ * board's vHum symbol, unchanged), at 72x50. The wings are a soft blur, so it
+ * reads as hovering with no looping animation. Gradient ids are per instance.
+ */
+function Hummingbird({ gradientId }: { gradientId: string }) {
+  const body = `${gradientId}-hb-body`;
+  const ruby = `${gradientId}-hb-ruby`;
+  return (
+    <svg width="72" height="50" viewBox="0 0 64 44" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id={body} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#4FB286" />
+          <stop offset="55%" stopColor="#2A8560" />
+          <stop offset="100%" stopColor="#1B5A41" />
+        </linearGradient>
+        <linearGradient id={ruby} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#E2386B" />
+          <stop offset="100%" stopColor="#9E0F3A" />
+        </linearGradient>
+      </defs>
+      <path d="M43 25 L61 28 L60 31 L56 30 L59 34 L43 30 Z" fill="#1B5A41" />
+      <path
+        d="M37 19 C40 6 49 -1 57 1 C53 8 45 15 39 21 Z"
+        fill="rgba(214,238,230,.28)"
+        stroke="rgba(255,255,255,.35)"
+        strokeWidth=".6"
+      />
+      <ellipse cx="33" cy="24" rx="12.5" ry="7" transform="rotate(-14 33 24)" fill={`url(#${body})`} />
+      <ellipse cx="32" cy="27.5" rx="8" ry="3.6" transform="rotate(-14 32 27.5)" fill="#EEF2EA" />
+      <path
+        d="M35 20 C38 9 46 3 53 4 C50 10 43 17 37 22 Z"
+        fill="rgba(226,244,238,.55)"
+        stroke="rgba(255,255,255,.55)"
+        strokeWidth=".6"
+      />
+      <path d="M36 20.5 C39 12 45 7 50 7" stroke="rgba(255,255,255,.45)" strokeWidth=".6" fill="none" />
+      <circle cx="22" cy="18" r="6.2" fill={`url(#${body})`} />
+      <path d="M16.6 20.6 C19.5 26.5 26.5 26.6 28.6 21.8 C25 23.4 20 23.2 16.6 20.6 Z" fill={`url(#${ruby})`} />
+      <circle cx="20.4" cy="16.8" r="1.35" fill="#0B0B12" />
+      <circle cx="20.9" cy="16.3" r=".4" fill="#FFFFFF" />
+      <path d="M16.6 17.9 L1.5 15.6 L16.6 19.5 Z" fill="#2B2B33" />
+    </svg>
+  );
 }

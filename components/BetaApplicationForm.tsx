@@ -13,7 +13,9 @@ import { InfoIcon } from "@/components/ui/icons";
 import { SorrelFlower } from "@/components/SorrelFlower";
 import {
   BETA_FIELD_ORDER,
+  BETA_INVITE_CODE_MAX,
   BETA_NAME_MAX,
+  HEARD_FROM_FRIEND,
   BETA_QUESTIONS,
   BETA_SECTIONS,
   EMPTY_BETA_ANSWERS,
@@ -246,6 +248,32 @@ export function BetaApplicationForm({ intro }: { intro: React.ReactNode }) {
                       value={answers.email}
                       onChange={(e) => set("email", e.target.value)}
                       required
+                    />
+                  </FormField>
+                );
+              }
+              if (field === "invite_code") {
+                // Only with "A friend invited me". Optional, and never
+                // checked: whatever is typed is kept and nothing is said
+                // about it (migration 84).
+                if (answers.heard_from !== HEARD_FROM_FRIEND) return null;
+                return (
+                  <FormField
+                    key={field}
+                    label="Invite code (optional)"
+                    htmlFor={fieldId(field)}
+                    hint="If your friend gave you one, it looks like ROSELLE-7KQ2."
+                  >
+                    <Input
+                      id={fieldId(field)}
+                      name="invite_code"
+                      type="text"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      maxLength={BETA_INVITE_CODE_MAX}
+                      value={answers.invite_code}
+                      onChange={(e) => set("invite_code", e.target.value)}
                     />
                   </FormField>
                 );

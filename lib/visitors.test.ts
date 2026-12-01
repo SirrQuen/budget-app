@@ -9,6 +9,8 @@ import {
   hasRoom,
   planVisitor,
   readVisitorState,
+  visitStamp,
+  visitorFor,
   visitorForBand,
   writeVisitorKey,
   type VisitorState,
@@ -100,6 +102,44 @@ test("reduced motion: perched, never an arrival", () => {
 test("storage unavailable: perched, no arrival", () => {
   const blocked = { seen: null, away: null, off: null, storageOk: false };
   assert.equal(planVisitor(blocked, "2026-11-20", "morning", false), "perched");
+});
+
+// --- the Founding 50's hummingbird (migration 84) -----------------------------
+
+test("the hummingbird replaces the band's visitor only when it visits", () => {
+  assert.equal(visitorFor("morning", true), "hummingbird");
+  assert.equal(visitorFor("morning", false), "songbird");
+  assert.equal(visitorFor("afternoon", false), "butterfly");
+});
+
+test("the hummingbird keeps its own value in the same keys, one per day", () => {
+  assert.equal(visitStamp("2026-12-01", "morning", "hummingbird"), "2026-12-01:hummingbird");
+  assert.equal(visitStamp("2026-12-01", "afternoon", "hummingbird"), "2026-12-01:hummingbird");
+  assert.equal(visitStamp("2026-12-01", "morning", "songbird"), "2026-12-01:morning");
+});
+
+test("a songbird seen or sent away at 6:30 never stands in for the 7:00 hummingbird", () => {
+  const morning = bandStamp("2026-12-01", "morning");
+  const state = { ...fresh, seen: morning, away: morning };
+  assert.equal(planVisitor(state, "2026-12-01", "morning", false, "songbird"), "none");
+  assert.equal(planVisitor(state, "2026-12-01", "morning", false, "hummingbird"), "arrive");
+});
+
+test("the hummingbird arrives once on its day: perched after, in the afternoon too", () => {
+  const seen = { ...fresh, seen: "2026-12-01:hummingbird" };
+  assert.equal(planVisitor(seen, "2026-12-01", "morning", false, "hummingbird"), "perched");
+  assert.equal(planVisitor(seen, "2026-12-01", "afternoon", false, "hummingbird"), "perched");
+  assert.equal(planVisitor(seen, "2026-12-08", "morning", false, "hummingbird"), "arrive");
+});
+
+test("a tap sends the hummingbird off for the day", () => {
+  const away = { ...fresh, away: "2026-12-01:hummingbird" };
+  assert.equal(planVisitor(away, "2026-12-01", "afternoon", false, "hummingbird"), "none");
+});
+
+test("visitors-off hides the hummingbird too; reduced motion: simply there", () => {
+  assert.equal(planVisitor({ ...fresh, off: "1" }, "2026-12-01", "morning", false, "hummingbird"), "none");
+  assert.equal(planVisitor(fresh, "2026-12-01", "morning", true, "hummingbird"), "perched");
 });
 
 // --- storage ----------------------------------------------------------------

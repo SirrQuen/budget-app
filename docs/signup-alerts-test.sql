@@ -87,7 +87,7 @@ begin
   perform public.submit_beta_application(
     p_email, p_name, p_age, 'describes_other', 'experience_some',
     array['method_paper', 'method_other'], 'challenge_bills', 'want_safe_to_spend',
-    'available_yes', 'comfortable_yes', 'frequency_daily', 'reason_other', true, '');
+    'available_yes', 'comfortable_yes', 'frequency_daily', 'reason_other', 'heard_other', '', true, '');
   perform pg_temp.unbecome();
 end
 $$;

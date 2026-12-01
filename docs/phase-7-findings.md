@@ -1788,6 +1788,12 @@ built. The dashboard strip is hidden meanwhile; its code stays in place.
 Built as part of the activity-table job, not on its own: see "The fix:
 one activity table, one job" under `record_login()` below.**
 
+**Update 2026-12-01:** the activity record is built by the Founding 50
+branch (migration 84): `user_activity_days`, one row per day opened,
+written by `record_day_opened()` from a client effect. The streak itself
+is still hidden and `record_login()` still writes on render. See
+"Founding 50: what counts as a day, and when the window starts".
+
 ### Why it was hidden
 
 Phase 6.75 item 3 specified a streak of days the books were kept current,
@@ -3249,3 +3255,57 @@ v_card_goal_breakdown, two grant rows, six 2p rows).
 **Production (ybdwqyihvbokowocvlgq), 2026-11-29, after 83** (pushed by
 Matt; main deployed at `1844f60`): view-acl-check.sql (read-only), 22
 views checked, 0 failed.
+
+
+## Founding 50: what counts as a day, and when the window starts (2026-12-01)
+
+**Status:** ruled 2026-12-01, built on branch `feat/founding-50`
+(migration 84), not merged. Raised 2026-12-01 in the Founding 50 Phase 1
+report and ruled the same day. Recorded here per the findings rule
+because it reopens the streak definition, which has come up twice
+before (2026-10-10, and the Phase 6.75 spec before it).
+
+1. **A "day" is a day the user opened Sorrel** (option a). Not "logged
+   something or said there was nothing to log" (Phase 6.75's definition,
+   option b): the streak was redefined away from logging on 2026-10-10
+   because it rewards spending, and "nothing to log" was never built. The
+   record is `user_activity_days (userid, day)`, primary key (userid,
+   day), the day in the user's zone (`current_date` inside a request).
+   Written only by `record_day_opened()` (SECURITY DEFINER, signed-in
+   only), called by `components/DayOpened.tsx` from a client effect
+   (the TodayProvider timezone-sync pattern), never from a render. RLS
+   select own, no direct writes. This is the shared activity record the
+   streak entry names ("Streak: redefined as days opened"); the streak
+   itself and the `record_login()` removal are still open.
+2. **The 21-day window starts at greatest(account created, PROGRAMME_START)**,
+   PROGRAMME_START being this branch's deploy date: one constant,
+   `PROGRAMME_START` in lib/founding.ts and `founding_programme_start()`
+   in SQL, kept equal by lib/founding.test.ts. Counting starts from that
+   date for everyone; there is no history before it.
+3. **"First sign-in" is not recorded anywhere** (lastlogin and
+   last_sign_in_at are overwritten; the auth log is kept 7 days), so the
+   terms say "the 21 days after you create your account (or after
+   [programme start date], if your account is older)", and the window
+   and the hummingbird's weekday both read `auth.users.created_at` in the
+   user's zone.
+
+Also ruled the same day: the gift card goes to the first 50 who qualify,
+the same people as the Founding 50 (terms 2.1's "later testers still get
+the $15 gift card" removed); places are never reissued (a one-row
+counter, `founding_places`, that only rises); hummingbird hours 7:00-16:59
+(morning and afternoon bands while the roselle is open), hidden by
+visitors-off; gift cards sent by hand (no new processor); the signup
+gate's field renamed "Beta access code"; no residency question; the
+application never says whether an invite code is valid.
+
+Privacy: a data-handling change under the policy's own notice clause.
+The policy gains "If you're a beta tester: the Founding 50" (Last
+updated December 1, 2026); the tester note
+(docs/tester-notes/2026-12-01-founding-50.md) is before-deploy and Matt
+emails testers first.
+
+Expected rls-isolation-test.sql after 84: 706 rows, 0 false, ALL PASS.
+That's 636, plus 9 section 1 rows and 12 section 3 rows for the three
+user tables, 14 function grants (2d), 7 in 2m (where-you-heard and the
+invite code, 5; the readable view, 2), 24 in 2q, and 4 coverage rows.
+docs/founding-50-test.sql: 52 checks.

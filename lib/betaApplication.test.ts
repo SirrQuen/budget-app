@@ -10,6 +10,7 @@ import {
   betaAnswersFromFormData,
   betaFirstName,
   betaSectionComplete,
+  normaliseInviteCode,
   validateBetaApplication,
   type BetaAnswers,
   type BetaChoiceField,
@@ -28,30 +29,34 @@ const COMPLETE: BetaAnswers = {
   comfortable: "comfortable_yes",
   frequency: "frequency_daily",
   reason: "reason_try_early",
+  heard_from: "heard_reddit",
+  invite_code: "",
   consent: true,
 };
 
 // ---------------------------------------------------------------------
-// Parity with migration 75: the database's check constraints are the
-// same lists, code for code. SQL can't import TypeScript, so this reads
-// the constraints out of the migration file.
+// Parity with the database: its check constraints are the same lists,
+// code for code (migration 75; heard_from from 84). SQL can't import
+// TypeScript, so this reads the constraints out of the migration files --
+// the newest file that states a column's constraint is the one in force.
 // ---------------------------------------------------------------------
 const MIGRATIONS = join(process.cwd(), "supabase", "migrations");
-const migrationFile = readdirSync(MIGRATIONS).find((f) => /_75_beta_applications\.sql$/.test(f));
-const migration = migrationFile ? readFileSync(join(MIGRATIONS, migrationFile), "utf8") : "";
+const migrationFiles = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
+const migrations = migrationFiles.map((f) => readFileSync(join(MIGRATIONS, f), "utf8")).reverse();
 
 function sqlCodes(column: BetaChoiceField): string[] {
   const pattern =
     column === "money_methods"
       ? /money_methods <@ array\[([^\]]*)\]/
       : new RegExp(`check \\(${column} in \\(([^)]*)\\)\\)`);
-  const match = pattern.exec(migration);
-  assert.ok(match, `no check constraint for ${column} in migration 75`);
+  const match = migrations.map((sql) => pattern.exec(sql)).find((m) => m !== null);
+  assert.ok(match, `no check constraint for ${column} in any migration`);
   return [...match[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 }
 
-test("migration 75 is on disk", () => {
-  assert.ok(migrationFile, "supabase/migrations/*_75_beta_applications.sql");
+test("migrations 75 and 84 are on disk", () => {
+  assert.ok(migrationFiles.some((f) => /_75_beta_applications\.sql$/.test(f)));
+  assert.ok(migrationFiles.some((f) => /_84_founding_50\.sql$/.test(f)));
 });
 
 for (const question of Object.values(BETA_QUESTIONS)) {
@@ -69,7 +74,7 @@ test("every code is unique across the form, so a stored value names one answer",
 });
 
 test("every question ends with Other, and Other is a code -- never a text box", () => {
-  for (const name of ["describes", "money_methods", "challenge", "want", "reason"] as const) {
+  for (const name of ["describes", "money_methods", "challenge", "want", "reason", "heard_from"] as const) {
     const last = BETA_QUESTIONS[name].options.at(-1)!;
     assert.equal(last.label, "Other", name);
     assert.match(last.code, /_other$/, name);
@@ -81,7 +86,7 @@ test("the form's sections cover every field exactly once", () => {
   assert.equal(new Set(fields).size, fields.length);
   assert.deepEqual(
     [...fields].sort(),
-    ["consent", "email", "full_name", ...Object.keys(BETA_QUESTIONS)].sort(),
+    ["consent", "email", "full_name", "invite_code", ...Object.keys(BETA_QUESTIONS)].sort(),
   );
   assert.deepEqual(BETA_FIELD_ORDER, fields);
 });
@@ -98,10 +103,45 @@ test("a complete application passes, normalised", () => {
   assert.deepEqual(result.application.money_methods, ["method_paper", "method_spreadsheet"]);
 });
 
-test("an empty form names every field", () => {
+test("an empty form names every field but the optional invite code", () => {
   const result = validateBetaApplication(EMPTY_BETA_ANSWERS);
   assert.ok(!result.ok);
-  assert.deepEqual(Object.keys(result.errors).sort(), [...BETA_FIELD_ORDER].sort());
+  assert.deepEqual(
+    Object.keys(result.errors).sort(),
+    BETA_FIELD_ORDER.filter((f) => f !== "invite_code").sort(),
+  );
+});
+
+test("where you heard is required", () => {
+  const result = validateBetaApplication({ ...COMPLETE, heard_from: "" });
+  assert.ok(!result.ok);
+  assert.deepEqual(Object.keys(result.errors), ["heard_from"]);
+});
+
+test("a friend's code: kept normalised, never an error, only with 'A friend invited me'", () => {
+  const friend = validateBetaApplication({ ...COMPLETE, heard_from: "heard_friend", invite_code: " roselle-7kq2 " });
+  assert.ok(friend.ok);
+  assert.equal(friend.application.invite_code, "ROSELLE-7KQ2");
+
+  // Anything at all is accepted: the application never says whether a code exists.
+  const odd = validateBetaApplication({ ...COMPLETE, heard_from: "heard_friend", invite_code: "not a code!" });
+  assert.ok(odd.ok);
+  assert.equal(odd.application.invite_code, "NOTACODE!");
+
+  const blank = validateBetaApplication({ ...COMPLETE, heard_from: "heard_friend", invite_code: "   " });
+  assert.ok(blank.ok);
+  assert.equal(blank.application.invite_code, null);
+
+  // Typed, then the answer changed away from "a friend": not kept.
+  const other = validateBetaApplication({ ...COMPLETE, heard_from: "heard_search", invite_code: "ROSELLE-7KQ2" });
+  assert.ok(other.ok);
+  assert.equal(other.application.invite_code, null);
+});
+
+test("normaliseInviteCode: spaces out, upper case, at most 40 characters", () => {
+  assert.equal(normaliseInviteCode("ros elle-7kq2"), "ROSELLE-7KQ2");
+  assert.equal(normaliseInviteCode(""), null);
+  assert.equal(normaliseInviteCode("x".repeat(60))?.length, 40);
 });
 
 test("a code that isn't on the list is refused, as the database would", () => {
@@ -151,11 +191,15 @@ test("form data: only the form's fields are read, the honeypot isn't an answer",
   form.append("money_methods", "method_app");
   form.append("money_methods", "method_other");
   form.set("consent", "yes");
+  form.set("heard_from", "heard_friend");
+  form.set("invite_code", "ROSELLE-7KQ2");
   form.set("website", "spam.example");
   form.set("is_admin", "true");
   const answers = betaAnswersFromFormData(form);
   assert.deepEqual(answers.money_methods, ["method_app", "method_other"]);
   assert.equal(answers.consent, true);
+  assert.equal(answers.heard_from, "heard_friend");
+  assert.equal(answers.invite_code, "ROSELLE-7KQ2");
   assert.deepEqual(Object.keys(answers).sort(), Object.keys(EMPTY_BETA_ANSWERS).sort());
 });
 

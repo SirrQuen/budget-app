@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Round 3 · Founders only</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=Figtree:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0}
+.eb{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#A5A2B4}
+.h{font-family:'Bricolage Grotesque',Figtree,sans-serif;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.ban{position:relative;overflow:hidden;height:300px;width:820px;border-radius:14px}
+.ban.dk{background:#0B0B12}.ban.lt{background:#F4F1F5}
+.ban .scene{position:absolute;inset:0;width:100%;height:100%;-webkit-mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 74%,transparent 97%),linear-gradient(to right,transparent 0%,#000 2.5%,#000 97.5%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,transparent 0%,#000 8%,#000 74%,transparent 97%),linear-gradient(to right,transparent 0%,#000 2.5%,#000 97.5%,transparent 100%);mask-composite:intersect}
+.txt{position:absolute;left:26px;top:30px;display:flex;flex-direction:column;gap:6px}
+.dk .date{color:#C9C6D6}.lt .date{color:#3D3B4A}.date{font-size:13px;font-weight:500}
+.greet{font-family:'Bricolage Grotesque',Figtree,sans-serif;font-weight:700;font-size:28px;letter-spacing:-.02em;line-height:1.1}
+.dk .greet{color:#F6F4F8}.lt .greet{color:#0B0B12}
+.pill{align-self:flex-start;margin-top:6px;font-size:13px;font-weight:600;padding:7px 12px;border-radius:999px}
+.dk .pill{background:rgba(11,11,18,.55);border:1px solid rgba(255,255,255,.18);color:#F6F4F8}
+.lt .pill{background:rgba(255,255,255,.72);border:1px solid rgba(11,11,18,.14);color:#0B0B12}
+.hum{animation:hIn 5s cubic-bezier(.3,.1,.2,1) infinite;transform-origin:50% 50%}
+@keyframes hIn{0%{opacity:0;transform:translate(150px,-90px) rotate(-8deg)}8%{opacity:1}30%{transform:translate(18px,-6px) rotate(-3deg)}38%,100%{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.hum{animation:none}}
+.note{display:flex;flex-direction:column;gap:4px}.note b{font-size:14.5px}.note span{color:#A5A2B4;font-size:13.5px;line-height:1.5}
+.card{border-radius:16px;box-sizing:border-box}
+</style>
+</helmet>
+<div style="width:1840px;height:1580px;box-sizing:border-box;background:#0B0B12;color:#F6F4F8;font-family:Figtree,system-ui,sans-serif;padding:40px;display:flex;flex-direction:column;gap:26px;overflow:hidden">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+      <radialGradient id="rsPet" cx="50%" cy="100%" r="100%"><stop offset="0%" stop-color="#E49C8C"></stop><stop offset="50%" stop-color="#F1C6B3"></stop><stop offset="100%" stop-color="#F7DEC9"></stop></radialGradient>
+      <linearGradient id="rsCx" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#6E0A1C"></stop><stop offset="55%" stop-color="#A8132B"></stop><stop offset="100%" stop-color="#D3263A"></stop></linearGradient>
+      <linearGradient id="rsLf" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#3F7A48"></stop><stop offset="100%" stop-color="#86B97E"></stop></linearGradient>
+      <symbol id="rsBase" viewBox="0 0 70 90">
+        <path d="M35 90 C33 72 37 54 36 36" stroke="#7A1828" stroke-width="3" fill="none" stroke-linecap="round"></path>
+        <path d="M35 70 C26 66 18 60 14 52" stroke="#7A1828" stroke-width="2" fill="none" stroke-linecap="round"></path>
+        <path d="M35 78 C44 76 52 70 56 64" stroke="#7A1828" stroke-width="1.6" fill="none" stroke-linecap="round"></path>
+        <path d="M56 64 C50 58 50 50 56 44 C62 50 62 58 56 64 Z" fill="url(#rsLf)"></path>
+        <g transform="translate(14 54) rotate(-18)"><path d="M0 0 C-7 -1 -9 -8 -7 -15 L-8 -23 L-4 -17 L-2 -25 L0 -18 L2 -25 L4 -17 L8 -23 L7 -15 C9 -8 7 -1 0 0 Z" fill="url(#rsCx)"></path><path d="M-3 -5 C-4 -8 -4 -11 -2 -13" stroke="rgba(255,255,255,.5)" stroke-width="1.3" fill="none" stroke-linecap="round"></path></g>
+      </symbol>
+      <symbol id="rsOpen" viewBox="0 0 70 90">
+        <use href="#rsBase"></use>
+        <g transform="translate(38 28)">
+          <path d="M0 0 C-4 -6 -5 -13 -2 -19 L0 -27 L2 -19 C5 -13 4 -6 0 0 Z" fill="url(#rsCx)" transform="rotate(36)"></path>
+          <path d="M0 0 C-4 -6 -5 -13 -2 -19 L0 -27 L2 -19 C5 -13 4 -6 0 0 Z" fill="url(#rsCx)" transform="rotate(108)"></path>
+          <path d="M0 0 C-4 -6 -5 -13 -2 -19 L0 -27 L2 -19 C5 -13 4 -6 0 0 Z" fill="url(#rsCx)" transform="rotate(180)"></path>
+          <path d="M0 0 C-4 -6 -5 -13 -2 -19 L0 -27 L2 -19 C5 -13 4 -6 0 0 Z" fill="url(#rsCx)" transform="rotate(252)"></path>
+          <path d="M0 0 C-4 -6 -5 -13 -2 -19 L0 -27 L2 -19 C5 -13 4 -6 0 0 Z" fill="url(#rsCx)" transform="rotate(324)"></path>
+          <path d="M0 0 C-8 -3 -12 -12 -9 -19 C-7 -24 -2 -25 0 -22 C2 -25 7 -24 9 -19 C12 -12 8 -3 0 0 Z" fill="url(#rsPet)" stroke="rgba(170,110,100,.45)" stroke-width=".6"></path>
+          <path d="M0 0 C-8 -3 -12 -12 -9 -19 C-7 -24 -2 -25 0 -22 C2 -25 7 -24 9 -19 C12 -12 8 -3 0 0 Z" fill="url(#rsPet)" stroke="rgba(170,110,100,.45)" stroke-width=".6" transform="rotate(72)"></path>
+          <path d="M0 0 C-8 -3 -12 -12 -9 -19 C-7 -24 -2 -25 0 -22 C2 -25 7 -24 9 -19 C12 -12 8 -3 0 0 Z" fill="url(#rsPet)" stroke="rgba(170,110,100,.45)" stroke-width=".6" transform="rotate(144)"></path>
+          <path d="M0 0 C-8 -3 -12 -12 -9 -19 C-7 -24 -2 -25 0 -22 C2 -25 7 -24 9 -19 C12 -12 8 -3 0 0 Z" fill="url(#rsPet)" stroke="rgba(170,110,100,.45)" stroke-width=".6" transform="rotate(216)"></path>
+          <path d="M0 0 C-8 -3 -12 -12 -9 -19 C-7 -24 -2 -25 0 -22 C2 -25 7 -24 9 -19 C12 -12 8 -3 0 0 Z" fill="url(#rsPet)" stroke="rgba(170,110,100,.45)" stroke-width=".6" transform="rotate(288)"></path>
+          <circle r="8" fill="#B0122A"></circle><circle r="2.6" fill="#E8B44A"></circle>
+        </g>
+      </symbol>
+      <symbol id="rsClosed" viewBox="0 0 70 90">
+        <use href="#rsBase"></use>
+        <g transform="translate(37 30)">
+          <path d="M0 6 C-7 4 -9 -4 -7 -10 L-8 -16 L-4 -11 L-2 -17 L0 -12 L2 -17 L4 -11 L8 -16 L7 -10 C9 -4 7 4 0 6 Z" fill="url(#rsCx)"></path>
+          <path d="M0 -6 C-5 -12 -4 -22 1 -28 C4 -22 5 -12 0 -6 Z" fill="url(#rsPet)" stroke="rgba(170,110,100,.5)" stroke-width=".6"></path>
+          <path d="M-2 -8 C-1 -15 1 -21 3 -25" stroke="rgba(170,110,100,.5)" stroke-width=".6" fill="none"></path>
+        </g>
+      </symbol>
+      <symbol id="vBird" viewBox="0 0 42 38"><path d="M30 18 L41 13 L39 23 Z" fill="#A97A22"></path><ellipse cx="21" cy="21" rx="13" ry="11" fill="#C99632"></ellipse><ellipse cx="18" cy="24" rx="8" ry="6" fill="#F3CF7A"></ellipse><circle cx="11" cy="13" r="7.5" fill="#C99632"></circle><circle cx="8.6" cy="12" r="1.5" fill="#0B0B12"></circle><path d="M3.6 13 L0 14.6 L3.6 16 Z" fill="#E8B44A"></path><path d="M17 17 C23 10 31 12 33 19 C27 21 21 22 17 17 Z" fill="#A97A22"></path><path d="M18 31 V36 M23 31 V36" stroke="#6E5A2E" stroke-width="1.6" stroke-linecap="round"></path></symbol>
+      <symbol id="vFly" viewBox="0 0 36 30"><path d="M18 14 C10 2 2 4 4 12 C6 17 13 17 18 15 Z" fill="#E8B44A"></path><path d="M18 16 C11 18 6 26 11 27 C15 27 17 22 18 17 Z" fill="#F3CF7A"></path><path d="M18 14 C26 2 34 4 32 12 C30 17 23 17 18 15 Z" fill="#E8B44A"></path><path d="M18 16 C25 18 30 26 25 27 C21 27 19 22 18 17 Z" fill="#F3CF7A"></path><ellipse cx="18" cy="16" rx="1.7" ry="8" fill="#3B2A12"></ellipse></symbol>
+      <radialGradient id="ffG"><stop offset="0%" stop-color="#F3CF7A" stop-opacity=".9"></stop><stop offset="100%" stop-color="#F3CF7A" stop-opacity="0"></stop></radialGradient>
+      <symbol id="vFire" viewBox="-14 -14 56 56"><circle cx="14" cy="19" r="14" fill="url(#ffG)" opacity=".6"></circle><ellipse cx="10" cy="10" rx="4" ry="2.4" fill="rgba(246,244,248,.55)" transform="rotate(-25 10 10)"></ellipse><ellipse cx="18" cy="10" rx="4" ry="2.4" fill="rgba(246,244,248,.55)" transform="rotate(25 18 10)"></ellipse><ellipse cx="14" cy="13" rx="2.6" ry="4.4" fill="#4A4A5E"></ellipse><ellipse cx="14" cy="19" rx="2.8" ry="3.2" fill="#F3CF7A"></ellipse></symbol>
+      <symbol id="vOwl" viewBox="0 0 44 48"><path d="M9 12 L12 2 L17 9 Z M35 12 L32 2 L27 9 Z" fill="#3B4A73"></path><ellipse cx="22" cy="28" rx="15.5" ry="17" fill="#3B4A73"></ellipse><ellipse cx="22" cy="33" rx="10" ry="11" fill="#5B6B95"></ellipse><circle cx="15.5" cy="20" r="7" fill="#D9DCEB"></circle><circle cx="28.5" cy="20" r="7" fill="#D9DCEB"></circle><circle cx="15.5" cy="20" r="3.4" fill="#0B0B12"></circle><circle cx="28.5" cy="20" r="3.4" fill="#0B0B12"></circle><path d="M20.5 25 L22 29 L23.5 25 Z" fill="#E8B44A"></path><path d="M17 45 V47.5 M20 45 V47.5 M24 45 V47.5 M27 45 V47.5" stroke="#E8B44A" stroke-width="1.6" stroke-linecap="round"></path></symbol>
+    
+<linearGradient id="hbBody" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4FB286"></stop><stop offset="55%" stop-color="#2A8560"></stop><stop offset="100%" stop-color="#1B5A41"></stop></linearGradient>
+<linearGradient id="hbRuby" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#E2386B"></stop><stop offset="100%" stop-color="#9E0F3A"></stop></linearGradient>
+<linearGradient id="gCx" x1="0" y1="1" x2="0" y2="0"><stop offset="0%" stop-color="#9A6A0C"></stop><stop offset="55%" stop-color="#E8B44A"></stop><stop offset="100%" stop-color="#F7DC8B"></stop></linearGradient>
+<radialGradient id="gDisc" cx="40%" cy="35%" r="70%"><stop offset="0%" stop-color="#3A2F14"></stop><stop offset="100%" stop-color="#1B160A"></stop></radialGradient>
+<symbol id="vHum" viewBox="0 0 64 44">
+  <path d="M43 25 L61 28 L60 31 L56 30 L59 34 L43 30 Z" fill="#1B5A41"></path>
+  <path d="M37 19 C40 6 49 -1 57 1 C53 8 45 15 39 21 Z" fill="rgba(214,238,230,.28)" stroke="rgba(255,255,255,.35)" stroke-width=".6"></path>
+  <ellipse cx="33" cy="24" rx="12.5" ry="7" transform="rotate(-14 33 24)" fill="url(#hbBody)"></ellipse>
+  <ellipse cx="32" cy="27.5" rx="8" ry="3.6" transform="rotate(-14 32 27.5)" fill="#EEF2EA"></ellipse>
+  <path d="M35 20 C38 9 46 3 53 4 C50 10 43 17 37 22 Z" fill="rgba(226,244,238,.55)" stroke="rgba(255,255,255,.55)" stroke-width=".6"></path>
+  <path d="M36 20.5 C39 12 45 7 50 7" stroke="rgba(255,255,255,.45)" stroke-width=".6" fill="none"></path>
+  <circle cx="22" cy="18" r="6.2" fill="url(#hbBody)"></circle>
+  <path d="M16.6 20.6 C19.5 26.5 26.5 26.6 28.6 21.8 C25 23.4 20 23.2 16.6 20.6 Z" fill="url(#hbRuby)"></path>
+  <circle cx="20.4" cy="16.8" r="1.35" fill="#0B0B12"></circle><circle cx="20.9" cy="16.3" r=".4" fill="#FFFFFF"></circle>
+  <path d="M16.6 17.9 L1.5 15.6 L16.6 19.5 Z" fill="#2B2B33"></path>
+</symbol>
+<symbol id="gBadge" viewBox="0 0 64 64">
+  <circle cx="32" cy="32" r="30" fill="url(#gDisc)" stroke="url(#gCx)" stroke-width="2.5"></circle>
+  <circle cx="32" cy="32" r="25.5" fill="none" stroke="rgba(232,180,74,.35)" stroke-width="1"></circle>
+  <g transform="translate(32 47)"><path d="M0 0 C-10 -1.5 -13 -11 -10 -21 L-11.5 -32 L-5.7 -24 L-2.8 -35 L0 -25 L2.8 -35 L5.7 -24 L11.5 -32 L10 -21 C13 -11 10 -1.5 0 0 Z" fill="url(#gCx)"></path><path d="M-4.5 -7 C-6 -11 -6 -15.5 -3 -18.5" stroke="rgba(255,250,230,.7)" stroke-width="1.6" fill="none" stroke-linecap="round"></path></g>
+</symbol></defs></svg>
+<div style="display:flex;flex-direction:column;gap:6px">
+ <div class="eb">Round 3 · 5 · Founders only</div>
+ <h1 class="h" style="margin:0;font-size:38px">A hummingbird only the Founding 50 will ever see</h1>
+ <p style="margin:0;color:#A5A2B4;font-size:15.5px;line-height:1.5;max-width:1300px">The first 50 testers to stick with the beta become the Founding 50. Once a week a ruby-throated hummingbird visits their roselle while it is open, and their Your Sorrel page carries a golden roselle mark. Nobody else can get either.</p>
+</div>
+<div style="display:flex;gap:24px;align-items:flex-start">
+ <div style="display:flex;flex-direction:column;gap:10px"><span style="font-weight:700;font-size:14.5px">The visitor</span><div class="card" style="width:380px;height:300px;background:#13131D;border:1px solid rgba(255,255,255,.10);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#F6F4F8">
+<svg width="300" height="206" aria-hidden="true"><use href="#vHum"></use></svg>
+<span style="font-weight:700;font-size:14px">Ruby-throated hummingbird</span><span style="font-size:12.5px;color:#A5A2B4">Dark theme · shown at 72×50 in the scene</span></div></div>
+ <div style="display:flex;flex-direction:column;gap:10px"><span style="font-weight:700;font-size:14.5px">At the open roselle · afternoon, dark</span><div class="ban dk">
+<svg class="scene" viewBox="0 -80 860 280" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+        <defs><linearGradient id="aD" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#12304A"></stop><stop offset="60%" stop-color="#2C6280"></stop><stop offset="100%" stop-color="#8FB9BE"></stop></linearGradient><radialGradient id="aDs"><stop offset="0%" stop-color="#FFF2C8"></stop><stop offset="40%" stop-color="#FFE3A0" stop-opacity=".55"></stop><stop offset="100%" stop-color="#FFE3A0" stop-opacity="0"></stop></radialGradient><linearGradient id="aDscrim" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#0B0B12" stop-opacity=".5"></stop><stop offset="42%" stop-color="#0B0B12" stop-opacity="0"></stop></linearGradient></defs>
+        <rect y="-80" width="860" height="280" fill="url(#aD)"></rect>
+        <circle cx="690" cy="40" r="70" fill="url(#aDs)"></circle><circle cx="690" cy="40" r="17" fill="#FFE9B0"></circle>
+        <g fill="rgba(255,255,255,.2)"><ellipse cx="470" cy="56" rx="60" ry="13"></ellipse><ellipse cx="505" cy="47" rx="34" ry="12"></ellipse><ellipse cx="300" cy="80" rx="48" ry="10"></ellipse></g>
+        <g stroke="rgba(246,244,248,.55)" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M560 38 l6 4 l6 -4"></path><path d="M582 30 l5 3 l5 -3"></path><path d="M602 44 l4 3 l4 -3"></path></g><path d="M0 132 C40 120 60 104 90 106 C120 108 140 92 175 86 C210 80 230 104 265 100 C300 96 320 78 360 74 C400 70 420 96 455 92 C490 88 515 70 555 68 C595 66 615 90 650 88 C690 86 710 72 750 70 C790 68 820 84 860 82 L860 200 L0 200 Z" fill="#2F5A6F"></path><path d="M0 150 C120 120 220 135 330 118 C450 100 560 130 680 112 C760 100 820 110 860 104 L860 200 L0 200 Z" fill="#24485A"></path>
+        <path d="M0 172 C140 150 260 168 400 150 C520 136 640 160 760 146 C810 140 840 144 860 142 L860 200 L0 200 Z" fill="#173342"></path><g fill="#10283A"><rect x="612" y="138" width="3" height="12"></rect><circle cx="613.5" cy="131" r="10"></circle><path d="M646 150 L656 116 L666 150 Z"></path><path d="M664 152 L672 126 L680 152 Z"></path><rect x="520" y="146" width="2.5" height="9"></rect><circle cx="521" cy="141" r="7"></circle><path d="M770 146 L779 112 L788 146 Z"></path><rect x="808" y="128" width="3" height="14"></rect><circle cx="809.5" cy="119" r="13"></circle><rect x="360" y="152" width="2.5" height="8"></rect><circle cx="361" cy="148" r="6"></circle><circle cx="34" cy="166" r="9"></circle><circle cx="50" cy="168" r="7"></circle></g>
+        <rect y="-80" width="860" height="280" fill="url(#aDscrim)"></rect>
+      </svg>
+<div class="txt"><span class="date">Sunday, November 29</span><span class="greet">Good afternoon, Rel</span><span class="pill">Your Sorrel · 26 days together</span></div>
+<svg style="position:absolute;left:644px;top:152px" width="84" height="108" aria-hidden="true"><use href="#rsOpen"></use></svg>
+<svg class="hum" style="position:absolute;left:699px;top:166px" width="72" height="50" aria-hidden="true"><use href="#vHum"></use></svg>
+</div></div>
+ <div style="display:flex;flex-direction:column;gap:10px;padding-top:28px"><div class="card" style="width:380px;height:300px;background:#FFFFFF;border:1px solid rgba(11,11,18,.10);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#0B0B12">
+<svg width="300" height="206" aria-hidden="true"><use href="#vHum"></use></svg>
+<span style="font-weight:700;font-size:14px">Ruby-throated hummingbird</span><span style="font-size:12.5px;color:#5A5866">Light theme · shown at 72×50 in the scene</span></div></div>
+</div>
+<div style="display:flex;gap:24px;align-items:flex-start">
+ <div style="display:flex;flex-direction:column;gap:10px"><span style="font-weight:700;font-size:14.5px">At the open roselle · afternoon, light</span><div class="ban lt">
+<svg class="scene" viewBox="0 -80 860 280" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+        <defs><linearGradient id="aL" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#BCDCF2"></stop><stop offset="65%" stop-color="#E6F2F8"></stop><stop offset="100%" stop-color="#F6F0DE"></stop></linearGradient><radialGradient id="aLs"><stop offset="0%" stop-color="#FFF6D8"></stop><stop offset="40%" stop-color="#FCE29A" stop-opacity=".6"></stop><stop offset="100%" stop-color="#FCE29A" stop-opacity="0"></stop></radialGradient><linearGradient id="aLscrim" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#FFFFFF" stop-opacity=".5"></stop><stop offset="42%" stop-color="#FFFFFF" stop-opacity="0"></stop></linearGradient></defs>
+        <rect y="-80" width="860" height="280" fill="url(#aL)"></rect>
+        <circle cx="690" cy="40" r="70" fill="url(#aLs)"></circle><circle cx="690" cy="40" r="17" fill="#F7C766"></circle>
+        <g fill="rgba(255,255,255,.85)"><ellipse cx="470" cy="56" rx="60" ry="13"></ellipse><ellipse cx="505" cy="47" rx="34" ry="12"></ellipse><ellipse cx="300" cy="80" rx="48" ry="10"></ellipse></g>
+        <g stroke="#5A6478" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M560 38 l6 4 l6 -4"></path><path d="M582 30 l5 3 l5 -3"></path><path d="M602 44 l4 3 l4 -3"></path></g><path d="M0 132 C40 120 60 104 90 106 C120 108 140 92 175 86 C210 80 230 104 265 100 C300 96 320 78 360 74 C400 70 420 96 455 92 C490 88 515 70 555 68 C595 66 615 90 650 88 C690 86 710 72 750 70 C790 68 820 84 860 82 L860 200 L0 200 Z" fill="#C3D8E2"></path><path d="M0 150 C120 120 220 135 330 118 C450 100 560 130 680 112 C760 100 820 110 860 104 L860 200 L0 200 Z" fill="#B5CFBE"></path>
+        <path d="M0 172 C140 150 260 168 400 150 C520 136 640 160 760 146 C810 140 840 144 860 142 L860 200 L0 200 Z" fill="#97BBA2"></path><g fill="#7FA98C"><rect x="612" y="138" width="3" height="12"></rect><circle cx="613.5" cy="131" r="10"></circle><path d="M646 150 L656 116 L666 150 Z"></path><path d="M664 152 L672 126 L680 152 Z"></path><rect x="520" y="146" width="2.5" height="9"></rect><circle cx="521" cy="141" r="7"></circle><path d="M770 146 L779 112 L788 146 Z"></path><rect x="808" y="128" width="3" height="14"></rect><circle cx="809.5" cy="119" r="13"></circle><rect x="360" y="152" width="2.5" height="8"></rect><circle cx="361" cy="148" r="6"></circle><circle cx="34" cy="166" r="9"></circle><circle cx="50" cy="168" r="7"></circle></g>
+        <rect y="-80" width="860" height="280" fill="url(#aLscrim)"></rect>
+      </svg>
+<div class="txt"><span class="date">Sunday, November 29</span><span class="greet">Good afternoon, Rel</span><span class="pill">Your Sorrel · 26 days together</span></div>
+<svg style="position:absolute;left:644px;top:152px" width="84" height="108" aria-hidden="true"><use href="#rsOpen"></use></svg>
+<svg class="hum" style="position:absolute;left:699px;top:166px" width="72" height="50" aria-hidden="true"><use href="#vHum"></use></svg>
+</div></div>
+ <div style="display:flex;flex-direction:column;gap:10px"><span style="font-weight:700;font-size:14.5px">Your Sorrel page</span><div class="card" style="width:400px;background:#13131D;border:1px solid rgba(255,255,255,.10);padding:22px;color:#F6F4F8;display:flex;flex-direction:column;gap:14px">
+<span class="eb" style="color:#A5A2B4">Your Sorrel</span>
+<div style="display:flex;gap:16px;align-items:center">
+ <svg width="72" height="72" aria-hidden="true"><use href="#gBadge"></use></svg>
+ <div style="display:flex;flex-direction:column;gap:3px"><span class="h" style="font-size:22px">Founding gardener</span><span style="font-size:13px;color:#A5A2B4">Founding 50 · #12 · since November 2026</span></div>
+</div>
+<div><div style="display:flex;justify-content:space-between;font-size:13.5px;padding:10px 0;border-top:1px solid rgba(255,255,255,.10)"><span style="color:#A5A2B4">Days together</span><span style="font-weight:600">26</span></div><div style="display:flex;justify-content:space-between;font-size:13.5px;padding:10px 0;border-top:1px solid rgba(255,255,255,.10)"><span style="color:#A5A2B4">Launch perks</span><span style="font-weight:600">3 free months, then 50% off</span></div><div style="display:flex;justify-content:space-between;font-size:13.5px;padding:10px 0;border-top:1px solid rgba(255,255,255,.10)"><span style="color:#A5A2B4">Friends who subscribed</span><span style="font-weight:600">1 of 2</span></div><div style="display:flex;justify-content:space-between;font-size:13.5px;padding:10px 0;border-top:1px solid rgba(255,255,255,.10)"><span style="color:#A5A2B4">Your invite code</span><span style="font-weight:600">ROSELLE-7KQ2</span></div></div>
+<span style="font-size:12.5px;color:#A5A2B4;line-height:1.5">A hummingbird visits your roselle one day each week. Only the Founding 50 ever see it.</span>
+</div></div>
+ <div style="display:flex;flex-direction:column;gap:10px;padding-top:28px"><div class="card" style="width:400px;background:#FFFFFF;border:1px solid rgba(11,11,18,.10);padding:22px;color:#0B0B12;display:flex;flex-direction:column;gap:14px">
+<span class="eb" style="color:#5A5866">Your Sorrel</span>
+<div style="display:flex;gap:16px;align-items:center">
+ <svg width="72" height="72" aria-hidden="true"><use href="#gBadge"></use></svg>
+ <div style="display:flex;flex-direction:column;gap:3px"><span class="h" style="font-size:22px">Founding gardener</span><span style="font-size:13px;color:#5A5866">Founding 50 · #12 · since November 2026</span></div>
+</div>
+<div><div style="display:flex;justify-content:space-between;font-size:13.5px;padding:10px 0;border-top:1px solid rgba(11,11,18,.10)"><span style="color:#5A5866">Days together</span><span style="font-weight:600">26</span></div><div style="display:flex;justify-content:space-between;font-size:13.5px;padding:10px 0;border-top:1px solid rgba(11,11,18,.10)"><span style="color:#5A5866">Launch perks</span><span style="font-weight:600">3 free months, then 50% off</span></div><div style="display:flex;justify-content:space-between;font-size:13.5px;padding:10px 0;border-top:1px solid rgba(11,11,18,.10)"><span style="color:#5A5866">Friends who subscribed</span><span style="font-weight:600">1 of 2</span></div><div style="display:flex;justify-content:space-between;font-size:13.5px;padding:10px 0;border-top:1px solid rgba(11,11,18,.10)"><span style="color:#5A5866">Your invite code</span><span style="font-weight:600">ROSELLE-7KQ2</span></div></div>
+<span style="font-size:12.5px;color:#5A5866;line-height:1.5">A hummingbird visits your roselle one day each week. Only the Founding 50 ever see it.</span>
+</div></div>
+</div>
+<div style="display:flex;gap:40px;align-items:flex-start">
+ <div style="display:flex;flex-direction:column;gap:10px"><span style="font-weight:700;font-size:14.5px">Beta page, top</span><div class="card" style="width:700px;background:#0F0F18;border:1px solid rgba(255,255,255,.10);padding:34px 36px;color:#F6F4F8;display:flex;flex-direction:column;gap:18px">
+<span class="eb">Sorrel beta · the Founding 50</span>
+<span class="h" style="font-size:38px">Be one of Sorrel's Founding 50.</span>
+<span style="color:#C9C6D6;font-size:16px;line-height:1.5">A budgeting app that never asks for your bank login. Use it free during the beta, tell us what works and what doesn't, and the first 50 testers who stick with it get founder perks no one else will.</span>
+<div style="display:flex;flex-direction:column;gap:14px;margin-top:4px">
+<div style="display:flex;gap:12px;align-items:flex-start"><span style="width:8px;height:8px;border-radius:4px;background:#E8B44A;margin-top:7px;flex:none"></span><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:700;font-size:15px">Free through the beta, then 3 free months at launch</span><span style="color:#A5A2B4;font-size:13.5px;line-height:1.45">Then half price on your first 6 monthly payments, or your first year on annual.</span></div></div>
+<div style="display:flex;gap:12px;align-items:flex-start"><span style="width:8px;height:8px;border-radius:4px;background:#E8B44A;margin-top:7px;flex:none"></span><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:700;font-size:15px">A $15 gift card</span><span style="color:#A5A2B4;font-size:13.5px;line-height:1.45">After 3 weeks of real use and a short survey.</span></div></div>
+<div style="display:flex;gap:12px;align-items:flex-start"><span style="width:8px;height:8px;border-radius:4px;background:#E8B44A;margin-top:7px;flex:none"></span><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:700;font-size:15px">Up to 3 more free months</span><span style="color:#A5A2B4;font-size:13.5px;line-height:1.45">Invite friends after launch: 2 months for your first friend who subscribes, 1 more for your second.</span></div></div>
+<div style="display:flex;gap:12px;align-items:flex-start"><span style="width:8px;height:8px;border-radius:4px;background:#E8B44A;margin-top:7px;flex:none"></span><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:700;font-size:15px">A $50 gift card draw</span><span style="color:#A5A2B4;font-size:13.5px;line-height:1.45">One active tester wins at the end of the beta.</span></div></div>
+<div style="display:flex;gap:12px;align-items:flex-start"><span style="width:8px;height:8px;border-radius:4px;background:#E8B44A;margin-top:7px;flex:none"></span><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:700;font-size:15px">Something only the Founding 50 will ever see</span><span style="color:#A5A2B4;font-size:13.5px;line-height:1.45">A hummingbird that visits your roselle, and the Founding gardener mark.</span></div></div>
+</div>
+<div style="display:flex;gap:12px;align-items:center;margin-top:6px"><span style="background:#E8B44A;color:#0B0B12;font-weight:700;font-size:15px;padding:12px 20px;border-radius:12px">Apply to be a tester</span><span style="color:#A5A2B4;font-size:13px">Takes 2 minutes · no card needed to join the beta</span></div>
+</div></div>
+ <div style="display:flex;flex-direction:column;gap:18px;padding-top:30px;max-width:900px"><div class="note"><b>Why a hummingbird</b><span>Roselle is a hibiscus, and hummingbirds feed on hibiscus. The ruby-throated hummingbird is the one Georgia gardeners see, so it belongs to the same story as the plant.</span></div><div class="note"><b>When it visits</b><span>One day each week, the weekday you joined, the hummingbird comes instead of the usual morning or afternoon visitor, and only while the roselle is open. Never in the evening or at night. Rare enough to notice, steady enough to count on.</span></div><div class="note"><b>How it moves</b><span>It darts in once along a short arc, stops with its beak at the flower, and then holds still. The wings are drawn as a soft blur, so it looks like hovering without any looping animation. Reduced motion: it is simply there. A tap sends it off, like every visitor.</span></div><div class="note"><b>The Founding gardener mark</b><span>A golden roselle calyx on a dark disc, on the Your Sorrel page, with the member's Founding 50 number and the month they joined.</span></div><div class="note"><b>Only the Founding 50</b><span>The first 50 testers to finish 3 weeks of real use and the survey get the hummingbird and the mark. The place is recorded once, when the survey is submitted, and capped at 50.</span></div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1840,"height":1580}}'>
+class Component extends DCLogic { renderVals() { return {}; } }
+</script>
+</body>
+</html>

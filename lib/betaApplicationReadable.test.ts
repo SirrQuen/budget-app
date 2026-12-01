@@ -12,14 +12,20 @@ import { BETA_QUESTIONS } from "./betaApplication";
 // the same idea as test:parity. Change a label in one, change it in the
 // other, in the same commit.
 
+// The view in force is the one the NEWEST migration creates (78; recreated
+// by 84 with where-you-heard and the invite code).
 const MIGRATIONS = join(process.cwd(), "supabase", "migrations");
-const file = readdirSync(MIGRATIONS).find((f) => /_78_beta_applications_readable\.sql$/.test(f));
+const file = readdirSync(MIGRATIONS)
+  .filter((f) => f.endsWith(".sql"))
+  .sort()
+  .reverse()
+  .find((f) => /create view public\.beta_applications_readable\b/.test(readFileSync(join(MIGRATIONS, f), "utf8")));
 const sql = file ? readFileSync(join(MIGRATIONS, file), "utf8") : "";
 
 /** The view's ('field', 'code', 'label') rows, SQL quoting undone ('' -> '). */
 function viewLabels(): Map<string, string> {
   const block = /with labels\(field, code, label\) as \(\s*values\s*([\s\S]*?)\n\)/.exec(sql);
-  assert.ok(block, "no `with labels(field, code, label) as (values ...)` in migration 78");
+  assert.ok(block, `no "with labels(field, code, label) as (values ...)" in ${file}`);
   const rows = new Map<string, string>();
   for (const m of block[1].matchAll(/\('([a-z_]+)', '([a-z0-9_]+)', '((?:[^']|'')*)'\)/g)) {
     const key = `${m[1]}|${m[2]}`;
@@ -58,8 +64,8 @@ function labelDrift(form: ReadonlyMap<string, string>, view: ReadonlyMap<string,
   return problems;
 }
 
-test("migration 78 is on disk", () => {
-  assert.ok(file, "supabase/migrations/*_78_beta_applications_readable.sql");
+test("the view's newest migration is on disk", () => {
+  assert.ok(file, "a migration that creates public.beta_applications_readable");
 });
 
 test("the view's labels are exactly the form's: every code, every word, nothing extra", () => {

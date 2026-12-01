@@ -98,7 +98,9 @@ export type Database = {
           experience: string
           frequency: string
           full_name: string
+          heard_from: string | null
           id: string
+          invite_code_entered: string | null
           money_methods: string[]
           reason: string
           updated_at: string
@@ -116,7 +118,9 @@ export type Database = {
           experience: string
           frequency: string
           full_name: string
+          heard_from?: string | null
           id?: string
+          invite_code_entered?: string | null
           money_methods: string[]
           reason: string
           updated_at?: string
@@ -134,13 +138,59 @@ export type Database = {
           experience?: string
           frequency?: string
           full_name?: string
+          heard_from?: string | null
           id?: string
+          invite_code_entered?: string | null
           money_methods?: string[]
           reason?: string
           updated_at?: string
           want?: string
         }
         Relationships: []
+      }
+      beta_survey_responses: {
+        Row: {
+          confusing: string | null
+          days_opened: number
+          missing: string | null
+          most_used: string
+          qualified: boolean
+          submitted_at: string
+          usefulness: number
+          userid: string
+          would_pay: string
+        }
+        Insert: {
+          confusing?: string | null
+          days_opened: number
+          missing?: string | null
+          most_used: string
+          qualified: boolean
+          submitted_at?: string
+          usefulness: number
+          userid: string
+          would_pay: string
+        }
+        Update: {
+          confusing?: string | null
+          days_opened?: number
+          missing?: string | null
+          most_used?: string
+          qualified?: boolean
+          submitted_at?: string
+          usefulness?: number
+          userid?: string
+          would_pay?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "beta_survey_responses_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       budgets: {
         Row: {
@@ -279,6 +329,47 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      founding_members: {
+        Row: {
+          earned_at: string
+          place: number
+          userid: string
+        }
+        Insert: {
+          earned_at?: string
+          place: number
+          userid: string
+        }
+        Update: {
+          earned_at?: string
+          place?: number
+          userid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "founding_members_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      founding_places: {
+        Row: {
+          id: boolean
+          next_place: number
+        }
+        Insert: {
+          id?: boolean
+          next_place?: number
+        }
+        Update: {
+          id?: boolean
+          next_place?: number
+        }
+        Relationships: []
       }
       goal_contributions: {
         Row: {
@@ -713,6 +804,7 @@ export type Database = {
           created_at: string
           first_name: string
           id: string
+          invite_code: string
           last_name: string
           lastlogin: string | null
           phone: string | null
@@ -726,6 +818,7 @@ export type Database = {
           created_at?: string
           first_name: string
           id: string
+          invite_code: string
           last_name: string
           lastlogin?: string | null
           phone?: string | null
@@ -739,6 +832,7 @@ export type Database = {
           created_at?: string
           first_name?: string
           id?: string
+          invite_code?: string
           last_name?: string
           lastlogin?: string | null
           phone?: string | null
@@ -1477,6 +1571,32 @@ export type Database = {
           },
         ]
       }
+      user_activity_days: {
+        Row: {
+          created_at: string
+          day: string
+          userid: string
+        }
+        Insert: {
+          created_at?: string
+          day: string
+          userid: string
+        }
+        Update: {
+          created_at?: string
+          day?: string
+          userid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_activity_days_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       waitlist: {
         Row: {
           created_at: string
@@ -1506,6 +1626,8 @@ export type Database = {
           email: string | null
           expected_use: string | null
           full_name: string | null
+          heard_about_sorrel: string | null
+          invite_code_entered: string | null
           last_updated: string | null
           manages_money: string | null
           submitted: string | null
@@ -2323,6 +2445,26 @@ export type Database = {
         Args: { p_fallback_amount: number; p_recurring_id: string }
         Returns: number
       }
+      founding_days_opened: {
+        Args: { p_start: string; p_userid: string }
+        Returns: number
+      }
+      founding_programme_start: { Args: never; Returns: string }
+      founding_status: {
+        Args: never
+        Returns: {
+          days_opened: number
+          earned_at: string
+          invite_code: string
+          joined_weekday: number
+          place: number
+          places_left: number
+          survey_answered: boolean
+          survey_opens_on: string
+          window_start: string
+        }[]
+      }
+      founding_window_start: { Args: { p_userid: string }; Returns: string }
       goal_completed_at: {
         Args: { p_current: string; p_goal_id: string; p_target: number }
         Returns: string
@@ -2426,6 +2568,8 @@ export type Database = {
           month_start: string
         }[]
       }
+      new_invite_code: { Args: never; Returns: string }
+      record_day_opened: { Args: never; Returns: undefined }
       record_different_bill: {
         Args: {
           p_occurrence_due_date: string
@@ -2540,6 +2684,16 @@ export type Database = {
         Returns: undefined
       }
       spendable_cash_balance: { Args: never; Returns: number }
+      submit_beta_survey: {
+        Args: {
+          p_confusing: string
+          p_missing: string
+          p_most_used: string
+          p_usefulness: number
+          p_would_pay: string
+        }
+        Returns: string
+      }
       submit_beta_application: {
         Args: {
           p_age_range: string
@@ -2552,6 +2706,8 @@ export type Database = {
           p_experience: string
           p_frequency: string
           p_full_name: string
+          p_heard_from: string
+          p_invite_code: string
           p_money_methods: string[]
           p_reason: string
           p_want: string

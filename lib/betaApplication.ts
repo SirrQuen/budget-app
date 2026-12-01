@@ -3,13 +3,16 @@
 // by the form (a convenience) and the server action (the gate). Pure --
 // safe to import from a Client Component.
 //
-// The codes are the database's lists too: migration 75 checks each column
-// against them, and lib/betaApplication.test.ts reads those lists back out
-// of the migration and compares. Change both together.
+// The codes are the database's lists too: migrations 75 and 84 check each
+// column against them, and lib/betaApplication.test.ts reads those lists
+// back out of the migrations and compares. Change both together.
 
 import { normaliseWaitlistEmail } from "@/lib/waitlistValidation";
 
 export const BETA_NAME_MAX = 100;
+
+/** A friend's invite code, as stored: at most this long after normalising. */
+export const BETA_INVITE_CODE_MAX = 40;
 
 export type BetaOption = { code: string; label: string };
 
@@ -39,9 +42,10 @@ export type BetaChoiceField =
   | "availability"
   | "comfortable"
   | "frequency"
-  | "reason";
+  | "reason"
+  | "heard_from";
 
-export type BetaField = "full_name" | "email" | BetaChoiceField | "consent";
+export type BetaField = "full_name" | "email" | BetaChoiceField | "invite_code" | "consent";
 
 export const BETA_QUESTIONS: Record<BetaChoiceField, BetaQuestion> = {
   age_range: {
@@ -180,7 +184,37 @@ export const BETA_QUESTIONS: Record<BetaChoiceField, BetaQuestion> = {
       { code: "reason_other", label: "Other" },
     ],
   },
+  // Migration 84. "A friend invited me" shows the optional invite code.
+  heard_from: {
+    name: "heard_from",
+    kind: "one",
+    legend: "Where did you hear about Sorrel?",
+    missing: "Pick the one that fits best.",
+    options: [
+      { code: "heard_reddit", label: "Reddit" },
+      { code: "heard_facebook_group", label: "Facebook group" },
+      { code: "heard_friend", label: "A friend invited me" },
+      { code: "heard_instagram_tiktok", label: "Instagram or TikTok" },
+      { code: "heard_search", label: "Search" },
+      { code: "heard_other", label: "Other" },
+    ],
+  },
 };
+
+/** The answer that asks for a friend's invite code. */
+export const HEARD_FROM_FRIEND = "heard_friend";
+
+/**
+ * A friend's invite code as it's stored: every space out, upper case, at
+ * most BETA_INVITE_CODE_MAX characters; empty is none. The same rule as
+ * submit_beta_application() (migration 84). Never checked against anything:
+ * the application says nothing about whether a code exists (ruled
+ * 2026-12-01).
+ */
+export function normaliseInviteCode(raw: string): string | null {
+  const code = raw.replace(/\s+/g, "").toUpperCase().slice(0, BETA_INVITE_CODE_MAX);
+  return code === "" ? null : code;
+}
 
 export type BetaSection = { number: number; title: string; fields: readonly BetaField[] };
 
@@ -194,7 +228,7 @@ export const BETA_SECTIONS: readonly BetaSection[] = [
     fields: ["experience", "money_methods", "challenge", "want"],
   },
   { number: 3, title: "Your availability", fields: ["availability", "comfortable", "frequency"] },
-  { number: 4, title: "Last one", fields: ["reason", "consent"] },
+  { number: 4, title: "Last one", fields: ["reason", "heard_from", "invite_code", "consent"] },
 ];
 
 /** Every field, in page order -- the order the error summary lists them. */
@@ -204,6 +238,7 @@ export const BETA_FIELD_ORDER: readonly BetaField[] = BETA_SECTIONS.flatMap((s) 
 export function betaFieldLabel(field: BetaField): string {
   if (field === "full_name") return "Full name";
   if (field === "email") return "Email address";
+  if (field === "invite_code") return "Invite code";
   if (field === "consent") return "Consent to email about the beta";
   return BETA_QUESTIONS[field].legend;
 }
@@ -221,6 +256,9 @@ export type BetaAnswers = {
   comfortable: string;
   frequency: string;
   reason: string;
+  heard_from: string;
+  /** Optional; only kept with "A friend invited me". */
+  invite_code: string;
   consent: boolean;
 };
 
@@ -237,12 +275,18 @@ export const EMPTY_BETA_ANSWERS: BetaAnswers = {
   comfortable: "",
   frequency: "",
   reason: "",
+  heard_from: "",
+  invite_code: "",
   consent: false,
 };
 
 export type BetaErrors = Partial<Record<BetaField, string>>;
 
-export type BetaApplication = Omit<BetaAnswers, "consent"> & { consent: true };
+export type BetaApplication = Omit<BetaAnswers, "consent" | "invite_code"> & {
+  /** Normalised, and null unless heard_from is "A friend invited me". */
+  invite_code: string | null;
+  consent: true;
+};
 
 export type BetaValidation =
   | { ok: true; application: BetaApplication }
@@ -286,7 +330,15 @@ export function validateBetaApplication(answers: BetaAnswers): BetaValidation {
   if (Object.keys(errors).length > 0) return { ok: false, errors };
   return {
     ok: true,
-    application: { ...answers, full_name: fullName, email: email.email!, money_methods: methods, consent: true },
+    application: {
+      ...answers,
+      full_name: fullName,
+      email: email.email!,
+      money_methods: methods,
+      // Optional, never an error: kept only with "A friend invited me".
+      invite_code: answers.heard_from === HEARD_FROM_FRIEND ? normaliseInviteCode(answers.invite_code) : null,
+      consent: true,
+    },
   };
 }
 
@@ -316,6 +368,8 @@ export function betaAnswersFromFormData(formData: FormData): BetaAnswers {
     comfortable: text("comfortable"),
     frequency: text("frequency"),
     reason: text("reason"),
+    heard_from: text("heard_from"),
+    invite_code: text("invite_code"),
     consent: text("consent") === "yes",
   };
 }

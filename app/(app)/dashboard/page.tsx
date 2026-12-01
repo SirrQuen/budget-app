@@ -3,6 +3,9 @@ import { isFirstSession } from "@/lib/auth/firstSession";
 import { welcomeMessage } from "@/lib/displayName";
 import { markStateAt, seasonAt, timeBandAt, type TimeBand } from "@/lib/timeOfDay";
 import { DashboardBanner } from "./DashboardBanner";
+import { SurveyLine } from "./SurveyLine";
+import { getFoundingStatus } from "@/lib/db/founding";
+import { surveyLineVisible } from "@/lib/founding";
 import {
   getDashboardOnboarding,
   classifyDashboardStage,
@@ -152,6 +155,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     sameBillResult,
     storyResult,
     milestonesResult,
+    foundingResult,
   ] = await Promise.all([
     greetingPromise,
     // Decided when the session started -- see lib/auth/firstSession.ts.
@@ -181,7 +185,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     // (the dates load when the Your Sorrel panel opens); this device decides
     // which are new.
     getEarnedMilestoneIds(),
+    // The Founding 50 (migration 84): the survey line and the hummingbird's
+    // weekday. Read-only; a failed read is no line and no hummingbird.
+    getFoundingStatus(),
   ]);
+  const founding = foundingResult.data;
 
   // A failed profile read just means no name -- "Welcome back" alone.
   const welcome = welcomeMessage(greetingResult.data ?? {}, firstSession, band);
@@ -205,6 +213,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       greetings={greetings}
       season={season}
       plantState={markStateAt(timeZone, renderedAt)}
+      foundingWeekday={founding?.place != null ? founding.joinedWeekday : null}
     />
   );
 
@@ -689,6 +698,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           ) : null}
 
           {billsCard}
+
+          {/* Day 21 until answered: a quiet line that opens in place. */}
+          {surveyLineVisible(founding, today) ? <SurveyLine /> : null}
 
           <DashboardSections region="right-now" items={rightNowItems} />
         </section>

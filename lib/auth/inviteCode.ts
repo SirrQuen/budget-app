@@ -11,7 +11,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 export const INVITE_CODE_FIELD = "inviteCode";
 
-export const INVITE_CODE_ERROR = "That invite code isn't right.";
+export const INVITE_CODE_ERROR = "That beta access code isn't right.";
 
 // Shown when the server has no code configured. Not the wrong-code message:
 // that would tell a visitor holding a valid code that it's wrong.

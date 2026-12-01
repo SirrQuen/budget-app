@@ -123,9 +123,9 @@ export function SignupForm() {
     <form action={action} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       {/* First, so someone without a code finds out before typing the rest. */}
       <FormField
-        label="Invite code"
+        label="Beta access code"
         htmlFor="inviteCode"
-        hint="Sorrel is in private beta. You'll have received a code with your invitation."
+        hint="Sorrel is in private beta. You'll have received an access code with your invitation."
         error={serverResult?.field === "inviteCode" ? serverResult.error : undefined}
         required
       >

@@ -58,7 +58,13 @@
 --                 operator-only table (migration 75), the 2e pattern:
 --                 no role can touch it; submit_beta_application() is
 --                 anon-only, answers a repeat email as a new one, and
---                 its check constraints refuse any code off the list
+--                 its check constraints refuse any code off the list;
+--                 where-you-heard is required and a friend's invite code
+--                 is stored as typed, never checked (migration 84)
+--   2q Founding 50 (migration 84): founding_places is operator-only;
+--                 profiles.invite_code isn't user-updatable; the five
+--                 functions' definer settings; submit_beta_survey() and
+--                 founding_status() as B touch and show only B's rows
 --   2f Definer write functions
 --                 link_transaction_to_schedule() (migration 60): B can't
 --                 link A's transaction, link to A's schedule, or learn
@@ -327,6 +333,27 @@ end
 $$;
 
 
+-- Migration 84's user tables, written as the table owner: the app can
+-- only write them through record_day_opened() and submit_beta_survey().
+-- Each user one row; the places are any two free ones (rolled back).
+do $$
+declare
+  u text;
+  uid uuid;
+begin
+  foreach u in array array['A', 'B'] loop
+    uid := pg_temp.fx(u);
+    insert into public.user_activity_days (userid, day) values (uid, current_date);
+    insert into public.beta_survey_responses (userid, usefulness, most_used, would_pay, days_opened, qualified)
+    values (uid, 4, 'used_goals', 'pay_yes', 12, true);
+    insert into public.founding_members (userid, place)
+    values (uid, (select min(p) from generate_series(1, 50) p
+                   where p not in (select place from public.founding_members)));
+  end loop;
+end
+$$;
+
+
 -- ---------------------------------------------------------------------
 -- 1 Reads + 2 Views
 --
@@ -365,6 +392,10 @@ begin
       ('1 reads', 'subscriptions',          format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'transactions',           format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'transfer_conversions',   format('userid = %L', a),                            format('userid <> %L', b)),
+      -- Migration 84.
+      ('1 reads', 'user_activity_days',     format('userid = %L', a),                            format('userid <> %L', b)),
+      ('1 reads', 'beta_survey_responses',  format('userid = %L', a),                            format('userid <> %L', b)),
+      ('1 reads', 'founding_members',       format('userid = %L', a),                            format('userid <> %L', b)),
       ('2 views', 'v_account_balances',     format('userid = %L', a),                            format('userid <> %L', b)),
       ('2 views', 'v_budget_vs_actual',     format('userid = %L', a),                            format('userid <> %L', b)),
       ('2 views', 'v_category_activity',    format('userid = %L', a),                            format('userid <> %L', b)),
@@ -441,7 +472,11 @@ begin
       ('settings',               'id', pg_temp.fx('A_settings'), pg_temp.fx('B_settings'), 'userid', 'currency = ''XXX'''),
       ('subscriptions',          'id', pg_temp.fx('A_sub'),      pg_temp.fx('B_sub'),      'userid', 'plan = ''Premium'''),
       ('transactions',           'id', pg_temp.fx('A_txn'),      pg_temp.fx('B_txn'),      'userid', 'description = ''rls-b-was-here'''),
-      ('transfer_conversions',   'id', pg_temp.fx('A_xconv'),    pg_temp.fx('B_xconv'),    'userid', 'transfer_group_id = gen_random_uuid()')
+      ('transfer_conversions',   'id', pg_temp.fx('A_xconv'),    pg_temp.fx('B_xconv'),    'userid', 'transfer_group_id = gen_random_uuid()'),
+      -- Migration 84: no write grant at all; one row per user, keyed by userid.
+      ('user_activity_days',     'userid', a,                    b,                        'userid', 'created_at = now()'),
+      ('beta_survey_responses',  'userid', a,                    b,                        'userid', 'usefulness = 1'),
+      ('founding_members',       'userid', a,                    b,                        'userid', 'earned_at = now()')
     ) as t(rel, key, a_row, b_row, owner_col, set_sql)
   loop
     -- UPDATE A's row: 0 rows affected, A's row byte-identical afterwards.
@@ -499,7 +534,10 @@ begin
       ('settings',               format('insert into public.settings (userid) values (%L)', a)),
       ('subscriptions',          format('insert into public.subscriptions (userid, stripe_customer_id, stripe_subscription_id, renewal_date) values (%L, ''cus_x'', ''sub_x'', current_date)', a)),
       ('transactions',           format('insert into public.transactions (userid, accountid, categoryid, description, amount, transaction_type, transaction_date) values (%L, %L, %L, ''rls'', 1, ''Expense'', current_date)', a, pg_temp.fx('B_acct'), pg_temp.fx('B_groceries'))),
-      ('transfer_conversions',   format('insert into public.transfer_conversions (userid, transfer_group_id, source_transactionid, source_prior_categoryid, created_transactionid) values (%L, gen_random_uuid(), %L, %L, %L)', a, pg_temp.fx('B_txn'), pg_temp.fx('B_groceries'), pg_temp.fx('B_txn')))
+      ('transfer_conversions',   format('insert into public.transfer_conversions (userid, transfer_group_id, source_transactionid, source_prior_categoryid, created_transactionid) values (%L, gen_random_uuid(), %L, %L, %L)', a, pg_temp.fx('B_txn'), pg_temp.fx('B_groceries'), pg_temp.fx('B_txn'))),
+      ('user_activity_days',     format('insert into public.user_activity_days (userid, day) values (%L, current_date - 3)', a)),
+      ('beta_survey_responses',  format('insert into public.beta_survey_responses (userid, usefulness, most_used, would_pay, days_opened, qualified) values (%L, 5, ''used_goals'', ''pay_yes'', 21, true)', a)),
+      ('founding_members',       format('insert into public.founding_members (userid, place) values (%L, 1)', a))
     ) as t(rel, sql)
   loop
     select * into w from pg_temp.try_as(b, r.sql);
@@ -1151,6 +1189,7 @@ declare
     'challenge', 'challenge_bills', 'want', 'want_safe_to_spend',
     'availability', 'available_yes', 'comfortable', 'comfortable_yes',
     'frequency', 'frequency_daily', 'reason', 'reason_other',
+    'heard_from', 'heard_search', 'invite_code', '',
     'consent', true, 'website', '') || p_set;
   v_state text;
 begin
@@ -1160,7 +1199,8 @@ begin
       v->>'email', v->>'full_name', v->>'age_range', v->>'describes', v->>'experience',
       array(select jsonb_array_elements_text(v->'money_methods')),
       v->>'challenge', v->>'want', v->>'availability', v->>'comfortable',
-      v->>'frequency', v->>'reason', (v->>'consent')::boolean, v->>'website');
+      v->>'frequency', v->>'reason', v->>'heard_from', v->>'invite_code',
+      (v->>'consent')::boolean, v->>'website');
   exception when others then
     v_state := sqlstate;
   end;
@@ -1172,11 +1212,11 @@ $$;
 do $$
 declare
   c_fn constant text :=
-    'public.submit_beta_application(text,text,text,text,text,text[],text,text,text,text,text,text,boolean,text)';
+    'public.submit_beta_application(text,text,text,text,text,text[],text,text,text,text,text,text,text,text,boolean,text)';
   c_email constant text := 'rls-test-beta@example.invalid';
   c_new constant text := 'rls-test-beta-new@example.invalid';
   c_cols constant text :=
-    'age_range,availability,challenge,comfortable,consented_at,created_at,describes,email,experience,frequency,full_name,id,money_methods,reason,updated_at,want';
+    'age_range,availability,challenge,comfortable,consented_at,created_at,describes,email,experience,frequency,full_name,heard_from,id,invite_code_entered,money_methods,reason,updated_at,want';
   v_role text;
   v_priv text;
   v_has boolean;
@@ -1323,6 +1363,39 @@ begin
   perform pg_temp.rec('2m beta applications', 'submit_beta_application()', 'no consent rejected',
     '22023', v_state, v_state = '22023');
 
+  -- Where you heard (migration 84): required, and a code off its list is
+  -- refused by the constraint, like every other answer.
+  v_state := pg_temp.beta_try(jsonb_build_object('heard_from', null));
+  perform pg_temp.rec('2m beta applications', 'submit_beta_application()', 'no where-you-heard rejected',
+    '22023', v_state, v_state = '22023');
+  v_state := pg_temp.beta_try(jsonb_build_object('heard_from', 'heard_billboard'));
+  perform pg_temp.rec('2m beta applications', 'beta_applications', 'where-you-heard off the list refused',
+    '23514', v_state, v_state = '23514');
+
+  -- A friend's invite code: stored as typed (spaces out, upper case),
+  -- never checked -- a code nobody has answers exactly as a real one --
+  -- and only with "A friend invited me".
+  v_first := pg_temp.beta_try(jsonb_build_object(
+    'heard_from', 'heard_friend', 'invite_code', ' roselle-zz 99 '));
+  v_second := pg_temp.beta_try(jsonb_build_object(
+    'heard_from', 'heard_friend',
+    'invite_code', (select p.invite_code from public.profiles p where p.id = pg_temp.fx('A'))));
+  perform pg_temp.rec('2m beta applications', 'submit_beta_application()',
+    'an unknown code and a real one answer identically', 'ok ok', v_first || ' ' || v_second,
+    v_first = 'ok' and v_second = 'ok');
+  v_first := pg_temp.beta_try(jsonb_build_object(
+    'heard_from', 'heard_friend', 'invite_code', ' roselle-zz 99 '));
+  select * into v_row from public.beta_applications where email = c_email;
+  perform pg_temp.rec('2m beta applications', 'beta_applications', 'owner: the code kept as typed, normalised',
+    'heard_friend ROSELLE-ZZ99', coalesce(v_row.heard_from || ' ' || v_row.invite_code_entered, 'null'),
+    v_row.heard_from = 'heard_friend' and v_row.invite_code_entered = 'ROSELLE-ZZ99');
+  v_first := pg_temp.beta_try(jsonb_build_object('heard_from', 'heard_search', 'invite_code', 'ROSELLE-ZZ99'));
+  select * into v_row from public.beta_applications where email = c_email;
+  perform pg_temp.rec('2m beta applications', 'beta_applications',
+    'owner: a code with any other answer isn''t kept', 'heard_search null',
+    coalesce(v_row.heard_from, 'null') || ' ' || coalesce(v_row.invite_code_entered, 'null'),
+    v_row.heard_from = 'heard_search' and v_row.invite_code_entered is null);
+
   -- The honeypot: the normal answer, nothing stored -- even with an
   -- invalid code, so a bot learns nothing from the answer.
   v_state := pg_temp.beta_try(jsonb_build_object(
@@ -1357,7 +1430,7 @@ begin
         case v_txt when 'repeat' then c_email else c_new end,
         'RLS Test Beta', 'age_25_34', 'describes_other', 'experience_some', array['method_other'],
         'challenge_other', 'want_other', 'available_yes', 'comfortable_yes', 'frequency_daily',
-        'reason_other', true, '');
+        'reason_other', 'heard_other', '', true, '');
     exception when others then
       v_state := sqlstate;
       v_msg := sqlerrm;
@@ -1449,6 +1522,19 @@ begin
       || ' | Very experienced | Paper or notebook, Spreadsheet | Knowing how much I can safely spend'
       || ' | Plan ahead for upcoming bills | Possibly | Yes | A few times a week'
       || ' | The “safe to spend” idea caught my eye | 2026-11-21 3:42 PM');
+
+  -- Where you heard and a friend's code (migration 84): an application
+  -- from before 84 says "Not asked"; one with both reads them back.
+  select heard_about_sorrel || ' / ' || coalesce(invite_code_entered, 'null')
+    into v_txt from public.beta_applications_readable where email = c_email;
+  perform pg_temp.rec('2m beta applications', c_view, 'owner: an application from before 84: "Not asked"',
+    'Not asked / null', coalesce(v_txt, 'null'), v_txt = 'Not asked / null');
+  update public.beta_applications set heard_from = 'heard_friend', invite_code_entered = 'ROSELLE-7KQ2'
+   where email = c_email;
+  select heard_about_sorrel || ' / ' || coalesce(invite_code_entered, 'null')
+    into v_txt from public.beta_applications_readable where email = c_email;
+  perform pg_temp.rec('2m beta applications', c_view, 'owner: where they heard, and the code as typed',
+    'A friend invited me / ROSELLE-7KQ2', coalesce(v_txt, 'null'), v_txt = 'A friend invited me / ROSELLE-7KQ2');
 
   -- submitted_at: the raw moment, a real timestamp, so the Table Editor's
   -- Sort orders it correctly ("submitted" is text).
@@ -1675,6 +1761,94 @@ $$;
 
 
 -- ---------------------------------------------------------------------
+-- 2q -- Founding 50 (migration 84)
+--
+-- founding_places is operator-only, like 2n: RLS on, no policy, no
+-- privilege for any API role. The user tables are in sections 1 and 3.
+-- profiles.invite_code is readable by its owner (section 1's profiles
+-- rows) and in no role's UPDATE grant. The functions that act are
+-- definers with search_path pinned. As B, submit_beta_survey() writes
+-- only B's rows and founding_status() shows only B's; A's own call is
+-- the control. docs/founding-50-test.sql covers the behaviour.
+-- ---------------------------------------------------------------------
+do $$
+declare
+  a uuid := pg_temp.fx('A');
+  b uuid := pg_temp.fx('B');
+  v_role text;
+  v_priv text;
+  v_fn   text;
+  v_has  boolean;
+  v_n    bigint;
+  v_txt  text;
+  v_before text;
+  v_after  text;
+begin
+  select c.relrowsecurity into v_has from pg_class c where c.oid = 'public.founding_places'::regclass;
+  perform pg_temp.rec('2q founding 50', 'founding_places', 'RLS enabled', 'true', coalesce(v_has::text, 'null'), v_has is true);
+  select count(*) into v_n from pg_policy where polrelid = 'public.founding_places'::regclass;
+  perform pg_temp.rec('2q founding 50', 'founding_places', 'policies', '0', v_n::text, v_n = 0);
+  foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+    foreach v_priv in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE'] loop
+      v_has := has_table_privilege(v_role, 'public.founding_places', v_priv);
+      perform pg_temp.rec('2q founding 50', 'founding_places', v_role || ' ' || v_priv || ' granted',
+        'false', v_has::text, not v_has);
+    end loop;
+  end loop;
+
+  foreach v_role in array array['anon', 'authenticated'] loop
+    v_has := has_column_privilege(v_role, 'public.profiles', 'invite_code', 'UPDATE');
+    perform pg_temp.rec('2q founding 50', 'profiles.invite_code', v_role || ' UPDATE granted',
+      'false', v_has::text, not v_has);
+  end loop;
+
+  foreach v_fn in array array[
+    'public.record_day_opened()',
+    'public.submit_beta_survey(smallint,text,text,text,text)',
+    'public.founding_status()',
+    'public.founding_window_start(uuid)',
+    'public.founding_days_opened(uuid,date)'] loop
+    select p.prosecdef and coalesce('search_path=""' = any (p.proconfig), false) into v_has
+      from pg_proc p where p.oid = v_fn::regprocedure;
+    perform pg_temp.rec('2q founding 50', v_fn, 'SECURITY DEFINER, search_path pinned', 'true',
+      coalesce(v_has::text, 'null'), v_has is true);
+  end loop;
+
+  -- founding_status() as each user: their own place and code, never the other's.
+  foreach v_txt in array array['A', 'B'] loop
+    perform pg_temp.become(pg_temp.fx(v_txt));
+    select s.place::text || ' ' || s.invite_code into v_before from public.founding_status() s;
+    perform pg_temp.unbecome();
+    select m.place::text || ' ' || p.invite_code into v_after
+      from public.profiles p join public.founding_members m on m.userid = p.id
+     where p.id = pg_temp.fx(v_txt);
+    perform pg_temp.rec('2q founding 50', 'founding_status()', v_txt || ' sees own place and code',
+      coalesce(v_after, 'null'), coalesce(v_before, 'null'), v_before = v_after);
+  end loop;
+
+  -- submit_beta_survey() as B: B has already answered (the fixture), so
+  -- it's refused -- and A's rows are byte-identical afterwards.
+  select md5(string_agg(t, ',' order by t)) into v_before
+    from (select r::text as t from public.beta_survey_responses r where r.userid = a
+          union all select m::text from public.founding_members m where m.userid = a) x;
+  perform pg_temp.become(b);
+  begin
+    perform public.submit_beta_survey(5::smallint, 'used_goals', '', '', 'pay_yes');
+    v_txt := 'ok';
+  exception when others then
+    v_txt := sqlstate;
+  end;
+  perform pg_temp.unbecome();
+  select md5(string_agg(t, ',' order by t)) into v_after
+    from (select r::text as t from public.beta_survey_responses r where r.userid = a
+          union all select m::text from public.founding_members m where m.userid = a) x;
+  perform pg_temp.rec('2q founding 50', 'submit_beta_survey()', 'as B: never touches A''s rows',
+    'A intact', case when v_before = v_after then 'A intact' else 'A CHANGED' end, v_before = v_after);
+end
+$$;
+
+
+-- ---------------------------------------------------------------------
 -- 5 Coverage
 --
 -- Fails when a migration adds a table or view this file doesn't test.
@@ -1708,6 +1882,9 @@ begin
         when r.relname in ('signup_alerts', 'signup_alert_log')
              and exists (select 1 from rls_results where section = '2n signup alerts' and object = r.relname)
           then 'tested in 2n' || case when not r.relrowsecurity then ', but RLS DISABLED' else '' end
+        when r.relname = 'founding_places'
+             and exists (select 1 from rls_results where section = '2q founding 50' and object = r.relname)
+          then 'tested in 2q' || case when not r.relrowsecurity then ', but RLS DISABLED' else '' end
         when r.relname in (select object from rls_results where section in ('1 reads', '2 views'))
           then 'tested' || case when r.relkind in ('r', 'p') and not r.relrowsecurity then ', but RLS DISABLED' else '' end
         else 'NOT TESTED'
@@ -1721,6 +1898,8 @@ begin
             and exists (select 1 from rls_results where section = '2m beta applications' and object = r.relname))
         or (r.relname in ('signup_alerts', 'signup_alert_log') and r.relrowsecurity
             and exists (select 1 from rls_results where section = '2n signup alerts' and object = r.relname))
+        or (r.relname = 'founding_places' and r.relrowsecurity
+            and exists (select 1 from rls_results where section = '2q founding 50' and object = r.relname))
         or (r.relname in (select object from rls_results where section in ('1 reads', '2 views'))
             and (r.relkind not in ('r', 'p') or r.relrowsecurity)));
   end loop;
@@ -1837,6 +2016,23 @@ begin
       ('public.card_goal_line_transactions(uuid,text)',          'authenticated', true),
       ('public.refuse_card_with_schedules()',                    'anon',          false),
       ('public.refuse_card_with_schedules()',                    'authenticated', false),
+      -- The Founding 50 (migration 84). The three the app calls are
+      -- signed-in only; the window helpers, the start date and the code
+      -- generator are internal, closed to every role.
+      ('public.record_day_opened()',                             'anon',          false),
+      ('public.record_day_opened()',                             'authenticated', true),
+      ('public.submit_beta_survey(smallint,text,text,text,text)','anon',          false),
+      ('public.submit_beta_survey(smallint,text,text,text,text)','authenticated', true),
+      ('public.founding_status()',                               'anon',          false),
+      ('public.founding_status()',                               'authenticated', true),
+      ('public.founding_window_start(uuid)',                     'anon',          false),
+      ('public.founding_window_start(uuid)',                     'authenticated', false),
+      ('public.founding_days_opened(uuid,date)',                 'anon',          false),
+      ('public.founding_days_opened(uuid,date)',                 'authenticated', false),
+      ('public.founding_programme_start()',                      'anon',          false),
+      ('public.founding_programme_start()',                      'authenticated', false),
+      ('public.new_invite_code()',                               'anon',          false),
+      ('public.new_invite_code()',                               'authenticated', false),
       -- "Is this the same bill?" (migration 66). Signed-in only; the
       -- delete trigger's function is closed like every trigger function.
       ('public.confirm_same_bill(uuid,uuid,date,date,date)',     'anon',          false),
@@ -2620,7 +2816,7 @@ with expected_sections(s) as (
   select unnest(array['1 reads', '2 views', '2c money functions', '2d function grants',
                       '2e waitlist', '2f definer writes', '2g same-bill answers',
                       '2h import', '2i goal links', '2j card goals', '2k month story',
-                      '2l goal pace', '2m beta applications', '2n signup alerts', '2o turn into transfer', '2p card breakdown', '3 writes', '4 cross-tenant refs', '5 coverage',
+                      '2l goal pace', '2m beta applications', '2n signup alerts', '2o turn into transfer', '2p card breakdown', '2q founding 50', '3 writes', '4 cross-tenant refs', '5 coverage',
                       '6 same-user writes', '7 trigger oracles', '8 composite FKs'])
 ),
 tally as (

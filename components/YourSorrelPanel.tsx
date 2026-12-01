@@ -2,6 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { LeafIcon } from "@/components/ui/LeafIcon";
+import { FoundingCard } from "@/components/FoundingCard";
+import type { FoundingCard as FoundingCardData } from "@/lib/founding";
 import { formatDate } from "@/lib/format";
 import { OPEN_YOUR_SORREL_EVENT, YOUR_SORREL_URL } from "@/lib/yourSorrel";
 import type { EarnedMilestone } from "@/lib/milestones";
@@ -17,7 +19,12 @@ import type { EarnedMilestone } from "@/lib/milestones";
 // backdrop and Escape; the Tab wrap is repeated here as the runway's is, and
 // focus goes back to whatever asked.
 
-type Loaded = { since: string | null; milestones: EarnedMilestone[] };
+type Loaded = {
+  since: string | null;
+  milestones: EarnedMilestone[];
+  /** The Founding 50 card and the invite code (migration 84); absent or null if unreadable. */
+  founding?: { card: FoundingCardData; inviteCode: string } | null;
+};
 type State = { status: "loading" } | { status: "done"; data: Loaded } | { status: "error" };
 
 export function YourSorrelPanel() {
@@ -132,19 +139,26 @@ function PanelDialog({ returnTo, onClose }: { returnTo: React.RefObject<HTMLElem
             Sorrel couldn&apos;t load this just now. Close it and try again in a moment.
           </p>
         ) : (
-          <ul className="flex flex-col gap-2">
-            {state.data.milestones.map((m) => (
-              <li key={m.id} className={tile}>
-                <span className="flex items-center gap-2 text-ink">
-                  <LeafIcon className="h-3.5 w-3.5 shrink-0 text-gold" />
-                  {m.label}
-                </span>
-                <span className="shrink-0 text-ink-secondary">{formatDate(m.date)}</span>
-              </li>
-            ))}
-            {/* Never a list of what's locked: one tile that says there's more. */}
-            <li className={`${tile} border-dashed text-ink-secondary`}>More to discover</li>
-          </ul>
+          <>
+            {/* The Founding 50 (migration 84): a member's mark, a tester's
+                progress, or just the invite code. */}
+            {state.data.founding ? (
+              <FoundingCard card={state.data.founding.card} inviteCode={state.data.founding.inviteCode} />
+            ) : null}
+            <ul className="flex flex-col gap-2">
+              {state.data.milestones.map((m) => (
+                <li key={m.id} className={tile}>
+                  <span className="flex items-center gap-2 text-ink">
+                    <LeafIcon className="h-3.5 w-3.5 shrink-0 text-gold" />
+                    {m.label}
+                  </span>
+                  <span className="shrink-0 text-ink-secondary">{formatDate(m.date)}</span>
+                </li>
+              ))}
+              {/* Never a list of what's locked: one tile that says there's more. */}
+              <li className={`${tile} border-dashed text-ink-secondary`}>More to discover</li>
+            </ul>
+          </>
         )}
       </div>
     </dialog>

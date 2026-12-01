@@ -5,7 +5,7 @@ import type { BetaApplication } from "@/lib/betaApplication";
 
 export type SubmitBetaApplicationResult = { ok: true } | { ok: false; error: string };
 
-// submit_beta_application() (migration 75) is the only way into the table.
+// submit_beta_application() (migrations 75, 84) is the only way into the table.
 // A new email and one that has applied before both come back as { ok: true }
 // -- the repeat replaces that application. Nothing here may branch on which
 // it was: that difference, surfaced, is an email-enumeration oracle.
@@ -35,6 +35,9 @@ export async function submitBetaApplication(
     p_comfortable: application.comfortable,
     p_frequency: application.frequency,
     p_reason: application.reason,
+    p_heard_from: application.heard_from,
+    // Kept as typed (normalised), never checked: empty is none (migration 84).
+    p_invite_code: application.invite_code ?? "",
     p_consent: application.consent,
     p_website: website,
   });

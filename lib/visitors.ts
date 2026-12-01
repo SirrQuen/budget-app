@@ -7,7 +7,7 @@ import type { TimeBand } from "@/lib/timeOfDay";
 // localStorage, never the database, and a render writes nothing (the
 // component records "seen" in an effect, when an arrival actually starts).
 
-export type VisitorKind = "songbird" | "butterfly" | "firefly" | "owl";
+export type VisitorKind = "songbird" | "butterfly" | "firefly" | "owl" | "hummingbird";
 
 // The visitor follows the greeting's band (lib/timeOfDay), in the user's zone.
 const VISITOR_FOR_BAND: Record<TimeBand, VisitorKind> = {
@@ -22,6 +22,15 @@ export function visitorForBand(band: TimeBand): VisitorKind {
 }
 
 /**
+ * The visitor for this band -- or the Founding 50's hummingbird, which
+ * replaces the morning or afternoon visitor on its day while the roselle is
+ * open (lib/founding.ts hummingbirdVisits decides; docs/Founding-Gardeners.md).
+ */
+export function visitorFor(band: TimeBand, hummingbird: boolean): VisitorKind {
+  return hummingbird ? "hummingbird" : visitorForBand(band);
+}
+
+/**
  * Where each one perches on the dashboard's roselle (docs/Scenes.md; the
  * design board's positions): the visitor's centre across the plant's box, and
  * its feet above the plant's base, both in percent.
@@ -31,6 +40,18 @@ export const VISITOR_PERCH: Record<VisitorKind, { x: number; y: number }> = {
   butterfly: { x: 88, y: 91 },
   firefly: { x: 98, y: 87 },
   owl: { x: 53, y: 80 },
+  // The board ("Round 3 · Founders only"): hovering to the right of the
+  // open flower, beak at it -- so its box reaches past the plant's.
+  hummingbird: { x: 108, y: 41 },
+};
+
+/** Each visitor's drawn size (px), for the slot that holds it. */
+export const VISITOR_SIZE: Record<VisitorKind, { w: number; h: number }> = {
+  songbird: { w: 44, h: 48 },
+  butterfly: { w: 44, h: 48 },
+  firefly: { w: 44, h: 48 },
+  owl: { w: 44, h: 48 },
+  hummingbird: { w: 72, h: 50 },
 };
 
 /** `visitor-seen`: `<local date>:<band>`, the last band whose arrival played. */
@@ -45,12 +66,23 @@ export function bandStamp(today: string, band: TimeBand): string {
   return `${today}:${band}`;
 }
 
+/**
+ * The value "seen" and "away" hold for this visit. The hummingbird has its
+ * own, one per DAY ("<date>:hummingbird"), in the same two keys: its
+ * arrival plays once on its day, a tap sends it off for the day, and a
+ * songbird seen or sent away earlier that morning never stands in for it.
+ */
+export function visitStamp(today: string, band: TimeBand, kind: VisitorKind): string {
+  return kind === "hummingbird" ? `${today}:hummingbird` : bandStamp(today, band);
+}
+
 /** Timings from docs/Visitors.md ("How it moves"), shared with globals.css. */
 export const VISITOR_FLIGHT_MS: Record<VisitorKind, number> = {
   songbird: 1100,
   butterfly: 1200,
   firefly: 1200,
   owl: 1200,
+  hummingbird: 1200,
 };
 /** The squash-and-settle after landing (songbird, owl; the others just rest). */
 export const VISITOR_SETTLE_MS = 100;
@@ -80,8 +112,9 @@ export function planVisitor(
   today: string,
   band: TimeBand,
   reducedMotion: boolean,
+  kind: VisitorKind = visitorForBand(band),
 ): VisitorPlan {
-  const stamp = bandStamp(today, band);
+  const stamp = visitStamp(today, band, kind);
   if (state.off === "1") return "none";
   if (state.away === stamp) return "none";
   if (!state.storageOk || reducedMotion) return "perched";

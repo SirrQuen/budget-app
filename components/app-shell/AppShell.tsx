@@ -19,6 +19,7 @@ import { SocialLinks } from "@/components/footer/SocialLinks";
 import { RippleHost } from "@/components/RippleHost";
 import { GoalCompletionProvider } from "@/components/GoalCompletionHost";
 import { YourSorrelPanel } from "@/components/YourSorrelPanel";
+import { DayOpened } from "@/components/DayOpened";
 import { requestYourSorrel } from "@/lib/yourSorrel";
 import type { TransactionAccountOption } from "@/app/(app)/transactions/AddTransactionForm";
 import type { CategoryWithGroup } from "@/lib/db/categories";
@@ -84,6 +85,8 @@ export function AppShell({
     <ConfirmPulseProvider>
       <GoalCompletionProvider>
       {sessionId ? <IdleTimeout sessionId={sessionId} /> : null}
+      {/* Today's "opened Sorrel" row (migration 84): an effect, never a render. */}
+      <DayOpened />
       <RippleHost />
       {/* The one Your Sorrel panel; the greeting link, the milestone toast and
           the account block below open it. Nothing is read until it opens. */}

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: November 29, 2026**
+**Last updated: December 1, 2026**
 
 Sorrel is a personal budgeting app operated by **MW Cyber Architects LLC**. This policy explains what we collect, where it lives, who can see it, and what happens when you leave.
 
@@ -40,11 +40,27 @@ Your waitlist entry is held separately from any Sorrel account, including one yo
 
 ## If you apply to be a beta tester
 
-The beta tester application at mysorrel.com/beta collects **your name, your email address and your answers** to its questions, such as your age range, how you manage money today and how much time you have to test. Every answer apart from your name and email is picked from a fixed list. The application doesn't store your IP address, your browser or where you came from, and it doesn't create a Sorrel account.
+The beta tester application at mysorrel.com/beta collects **your name, your email address and your answers** to its questions, such as your age range, how you manage money today and how much time you have to test. Every answer apart from your name, your email and an invite code is picked from a fixed list, including where you heard about Sorrel. If a friend invited you, we keep the code you enter so we know who to thank; we don't tell them you applied. The application doesn't store your IP address or your browser, and it doesn't create a Sorrel account.
 
 We use it to choose beta testers and to email you about the beta. We don't share your answers with anyone, we don't use them for anything else, and we don't add your address to any other list. Only we can see them; they're held in the same Supabase database described below. Sending the application again with the same email address replaces your earlier answers.
 
 If you aren't selected, your application is deleted 6 months after you send it or when Sorrel launches publicly, whichever comes first. If you are selected, it's deleted when the beta ends. It's held separately from any Sorrel account, including one you create later with the same address. To have it deleted sooner, email hello@mysorrel.com.
+
+## If you're a beta tester: the Founding 50
+
+While you test Sorrel, we also keep:
+
+- **Your invite code**, shown on your Your Sorrel page. It's chosen at random and says nothing about you or your account.
+- **The dates you opened Sorrel**, just the date, not what you did.
+- **Your survey answers**, if you answer the short survey that appears after 21 days: a rating, what you use most, whether you'd pay for Sorrel, and anything you choose to type in reply to two short questions. Please don't type account numbers or other sensitive details.
+- **Whether you qualified** for the $15 gift card, worked out from the days you opened Sorrel in your first 21 days.
+- **Your Founding 50 place**, if you earn one: its number (1 to 50) and the date you earned it.
+
+We use these only to run the beta perks and to decide what to improve. You can see your own; apart from you, only we can see them, and we don't share them. They're part of your account, so deleting your account deletes them.
+
+**Gift cards** are sent by hand to your account's email address. Sending one doesn't add your address to any list.
+
+If you enter the $50 draw by email, we keep your name and email address only to run the draw, and delete them 30 days after the winner is confirmed.
 
 ## Where your information is stored
 
@@ -78,7 +94,7 @@ Deleted data may persist in a backup until that backup expires, which is at most
 
 You can delete your account at any time from Settings. Deletion is immediate and permanent.
 
-**What is deleted:** every transaction, account, category and category group, budget, savings goal and goal contribution, recurring schedule, investment holding, notification and setting associated with you — along with your profile and your login credentials. All of it, straight away.
+**What is deleted:** every transaction, account, category and category group, budget, savings goal and goal contribution, recurring schedule, investment holding, notification and setting associated with you, the dates you opened Sorrel, your beta survey answers, your Founding 50 place and your invite code — along with your profile and your login credentials. All of it, straight away.
 
 **What is not deleted:**
 

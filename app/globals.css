@@ -2437,6 +2437,13 @@ body {
     animation: visitor-blink 240ms ease-in-out 1800ms 1 forwards;
   }
 
+  /* The Founding 50's hummingbird (docs/Founding-Gardeners.md): one dart-in
+     along a short arc from the upper right, then still -- no flapping loop,
+     no settle; its wings are drawn as a blur. */
+  .visitor--arrive[data-visitor="hummingbird"] {
+    animation: visitor-fly-hummingbird 1200ms linear both;
+  }
+
   /* A tap: a short flight up and away, fading out. */
   .visitor.visitor--away[data-visitor] {
     animation: visitor-away 600ms ease-in both;
@@ -2517,6 +2524,24 @@ body {
   }
   15% {
     opacity: 1;
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+}
+@keyframes visitor-fly-hummingbird {
+  0% {
+    transform: translate(84px, -60px) rotate(-8deg);
+    opacity: 0;
+    animation-timing-function: var(--icon-anim-ease);
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    transform: translate(10px, -4px) rotate(-3deg);
+    animation-timing-function: var(--icon-anim-ease);
   }
   100% {
     transform: translate(0, 0) rotate(0deg);

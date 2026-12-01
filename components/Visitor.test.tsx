@@ -114,6 +114,26 @@ test("all four visitors render and are not focusable", async () => {
   }
 });
 
+test("the hummingbird: arrives once on its day under its own stamp, 72x50, and a tap sends it off for the day", async () => {
+  store().clear();
+  // A songbird already seen this morning doesn't stand in for it.
+  store().setItem("visitor-seen", `${TODAY}:morning`);
+  const c = await mount(<Visitor band="morning" today={TODAY} kind="hummingbird" startDelayMs={0} measure={yes} />);
+  await settle();
+  const v = visitor(c)!;
+  assert.equal(v.dataset.visitor, "hummingbird");
+  assert.equal(v.dataset.stage, "arrive");
+  assert.equal(store().getItem("visitor-seen"), `${TODAY}:hummingbird`);
+  const svg = v.querySelector("svg")!;
+  assert.equal(svg.getAttribute("width"), "72");
+  assert.equal(svg.getAttribute("height"), "50");
+  const slot = c.querySelector("[data-visitor-slot]") as HTMLElement;
+  assert.equal(slot.dataset.visitorKind, "hummingbird");
+  await wait(1400);
+  await act(async () => visitor(c)!.click());
+  assert.equal(store().getItem("visitor-away"), `${TODAY}:hummingbird`);
+});
+
 test("a tap sends it away: it flies off, then is gone and stays away for that band", async () => {
   store().setItem("visitor-seen", `${TODAY}:night`);
   const c = await mount(<Visitor band="night" today={TODAY} startDelayMs={0} measure={yes} />);
