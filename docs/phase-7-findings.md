@@ -3315,5 +3315,8 @@ docs/founding-50-test.sql: 52 checks.
 `founding_programme_start()` read back as `2026-12-09`, read-only):
 - founding-50-test.sql: 52 rows, 0 false, ALL PASS.
 - rls-isolation-test.sql: 706 rows, 0 false, ALL PASS.
-- signup-alerts-test.sql, view-acl-check.sql and the two-session
-  concurrency test: no figures reported, so not recorded as passed.
+- signup-alerts-test.sql: 59 rows, 0 false, ALL PASS.
+- view-acl-check.sql (read-only, run by Claude): 22 views checked, 0
+  failed (beta_applications_readable, recreated by 84, passes as
+  operator-only).
+- The two-session concurrency test: not reported, so not recorded.
