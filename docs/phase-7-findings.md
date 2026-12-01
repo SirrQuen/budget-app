@@ -3309,3 +3309,11 @@ That's 636, plus 9 section 1 rows and 12 section 3 rows for the three
 user tables, 14 function grants (2d), 7 in 2m (where-you-heard and the
 invite code, 5; the readable view, 2), 24 in 2q, and 4 coverage rows.
 docs/founding-50-test.sql: 52 checks.
+
+**Test runs, sorrel-dev (tztbebdzlezlhvsbylsf), 2026-12-01, after 84**
+(run by Matt; 84 re-applied in place for the 2026-12-09 programme start,
+`founding_programme_start()` read back as `2026-12-09`, read-only):
+- founding-50-test.sql: 52 rows, 0 false, ALL PASS.
+- rls-isolation-test.sql: 706 rows, 0 false, ALL PASS.
+- signup-alerts-test.sql, view-acl-check.sql and the two-session
+  concurrency test: no figures reported, so not recorded as passed.
