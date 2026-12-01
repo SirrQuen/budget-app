@@ -33,6 +33,7 @@ export function NoTransactionsView({
   netWorthError,
   safeToSpend,
   billsCard = null,
+  surveyLine = null,
 }: {
   /** The dashboard's banner, with its greeting (DashboardBanner). */
   header: React.ReactNode;
@@ -44,6 +45,8 @@ export function NoTransactionsView({
   safeToSpend: SafeToSpend | null;
   /** The bills card (BillsCard), when it shows. */
   billsCard?: React.ReactNode;
+  /** The day-21 survey line (SurveyLine), from day 21 until answered. */
+  surveyLine?: React.ReactNode;
 }) {
   return (
     // The full dashboard's backdrop and glass (app/globals.css, "DASHBOARD
@@ -55,6 +58,7 @@ export function NoTransactionsView({
           it out: the full dashboard's section errors aren't on this view. */}
       {safeToSpend ? <SafeToSpendHero data={safeToSpend} /> : null}
       {billsCard}
+      {surveyLine}
 
       {/* A failed read says so; it never just drops the figure. With the
           accounts list down too, that notice covers both. */}

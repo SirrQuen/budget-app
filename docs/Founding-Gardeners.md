@@ -156,7 +156,7 @@ These are designed on the board "Round 3 · Founders only". The visitor follows 
   - **Drawing:** use the board's SVG exactly, at 72×50 on desktop and 85% of that on a phone. It hovers with its beak at the open flower.
   - **Motion:** one dart-in along a short arc (about 1.2s, opacity and transform only), then still. No flapping loop. With reduced motion it's simply there.
   - **Storage:** it reuses `visitor-seen` and `visitor-away`, with its own value `<date>:hummingbird` (one per day), so a songbird seen or sent away earlier that morning never stands in for it. No new storage.
-  - **Room:** `hasRoom` applies, and so does the screen's edge: it hovers to the right of the plant, so where the plant sits near the edge (a phone) it doesn't render.
+  - **Room:** `hasRoom` applies. Where the right of the flower has no room (a phone: the plant sits 20px from the edge), it hovers on the flower's **left**, mirrored with `scaleX(-1)` (the same SVG), beak to the flower, on a steeper, shorter arc (`visitor-fly-hummingbird-near`) that stays clear of the "Your Sorrel" button (ruled 2026-12-01; checked at 390 and 360).
 - **The Founding gardener mark** on Your Sorrel: a golden roselle calyx on a dark disc, "Founding gardener", and "Founding 50 · #12 · since [month year]". The card also shows:
   - "Launch perks: 3 free months, then 50% off";
   - "Friends: N of 2";

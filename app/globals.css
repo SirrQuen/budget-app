@@ -2443,6 +2443,11 @@ body {
   .visitor--arrive[data-visitor="hummingbird"] {
     animation: visitor-fly-hummingbird 1200ms linear both;
   }
+  /* Mirrored, on the flower's left (a phone): a steeper, shorter arc, so it
+     never crosses the header's controls. The wrapper's scaleX(-1) flips it. */
+  [data-visitor-mirror] > .visitor--arrive[data-visitor="hummingbird"] {
+    animation-name: visitor-fly-hummingbird-near;
+  }
 
   /* A tap: a short flight up and away, fading out. */
   .visitor.visitor--away[data-visitor] {
@@ -2541,6 +2546,24 @@ body {
   }
   75% {
     transform: translate(10px, -4px) rotate(-3deg);
+    animation-timing-function: var(--icon-anim-ease);
+  }
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+    opacity: 1;
+  }
+}
+@keyframes visitor-fly-hummingbird-near {
+  0% {
+    transform: translate(40px, -70px) rotate(-8deg);
+    opacity: 0;
+    animation-timing-function: var(--icon-anim-ease);
+  }
+  20% {
+    opacity: 1;
+  }
+  75% {
+    transform: translate(6px, -6px) rotate(-3deg);
     animation-timing-function: var(--icon-anim-ease);
   }
   100% {

@@ -45,6 +45,25 @@ export const VISITOR_PERCH: Record<VisitorKind, { x: number; y: number }> = {
   hummingbird: { x: 108, y: 41 },
 };
 
+/**
+ * Where the plant stands near the screen's right edge (a phone), there is no
+ * room for the hummingbird on the flower's right. It hovers on the LEFT
+ * instead, mirrored (scaleX(-1), the same drawing) so its beak still meets
+ * the flower: the right-hand perch reflected about the flower (x 54%).
+ */
+export const HUMMINGBIRD_MIRRORED_PERCH = { x: 0, y: 41 } as const;
+
+/**
+ * Whether the hummingbird must hover on the left: its right-hand box would
+ * pass the viewport's right edge. Measured from the plant, not the bird,
+ * so flipping it never changes the answer. Nothing measured (no layout): no.
+ */
+export function hummingbirdNeedsMirror(plant: { left: number; width: number }, viewportWidth: number): boolean {
+  if (plant.width <= 0 || viewportWidth <= 0) return false;
+  const half = VISITOR_SIZE.hummingbird.w / 2;
+  return plant.left + (plant.width * VISITOR_PERCH.hummingbird.x) / 100 + half > viewportWidth;
+}
+
 /** Each visitor's drawn size (px), for the slot that holds it. */
 export const VISITOR_SIZE: Record<VisitorKind, { w: number; h: number }> = {
   songbird: { w: 44, h: 48 },

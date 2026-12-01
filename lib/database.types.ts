@@ -1844,13 +1844,6 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "transactions_accountid_fkey"
-            columns: ["userid", "accountid"]
-            isOneToOne: false
-            referencedRelation: "accounts"
-            referencedColumns: ["userid", "id"]
-          },
-          {
-            foreignKeyName: "transactions_accountid_fkey"
             columns: ["userid", "to_accountid"]
             isOneToOne: false
             referencedRelation: "accounts"
@@ -1859,13 +1852,20 @@ export type Database = {
           {
             foreignKeyName: "transactions_accountid_fkey"
             columns: ["userid", "accountid"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["userid", "id"]
+          },
+          {
+            foreignKeyName: "transactions_accountid_fkey"
+            columns: ["userid", "to_accountid"]
             isOneToOne: false
             referencedRelation: "v_account_balances"
             referencedColumns: ["userid", "account_id"]
           },
           {
             foreignKeyName: "transactions_accountid_fkey"
-            columns: ["userid", "to_accountid"]
+            columns: ["userid", "accountid"]
             isOneToOne: false
             referencedRelation: "v_account_balances"
             referencedColumns: ["userid", "account_id"]
@@ -2684,16 +2684,6 @@ export type Database = {
         Returns: undefined
       }
       spendable_cash_balance: { Args: never; Returns: number }
-      submit_beta_survey: {
-        Args: {
-          p_confusing: string
-          p_missing: string
-          p_most_used: string
-          p_usefulness: number
-          p_would_pay: string
-        }
-        Returns: string
-      }
       submit_beta_application: {
         Args: {
           p_age_range: string
@@ -2714,6 +2704,16 @@ export type Database = {
           p_website: string
         }
         Returns: undefined
+      }
+      submit_beta_survey: {
+        Args: {
+          p_confusing: string
+          p_missing: string
+          p_most_used: string
+          p_usefulness: number
+          p_would_pay: string
+        }
+        Returns: string
       }
       suggested_safe_to_spend_cushion: { Args: never; Returns: number }
       sync_card_goal_completion: {

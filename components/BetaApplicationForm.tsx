@@ -262,7 +262,8 @@ export function BetaApplicationForm({ intro }: { intro: React.ReactNode }) {
                     key={field}
                     label="Invite code (optional)"
                     htmlFor={fieldId(field)}
-                    hint="If your friend gave you one, it looks like ROSELLE-7KQ2."
+                    // A non-breaking hyphen, so the example never splits across lines.
+                    hint={"If your friend gave you one, it looks like ROSELLE‑7KQ2."}
                   >
                     <Input
                       id={fieldId(field)}

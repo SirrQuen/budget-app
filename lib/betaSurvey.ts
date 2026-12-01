@@ -20,7 +20,7 @@ export const USEFULNESS_OPTIONS: readonly SurveyOption[] = [
 ];
 
 export const MOST_USED_OPTIONS: readonly SurveyOption[] = [
-  { code: "used_safe_to_spend", label: "Safe to spend" },
+  { code: "used_safe_to_spend", label: "Safe to Spend" },
   { code: "used_logging", label: "Logging what I spend and earn" },
   { code: "used_budgets", label: "Budgets" },
   { code: "used_goals", label: "Goals" },

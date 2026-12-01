@@ -35,7 +35,7 @@ test("the SQL window is 21 days and the bar is 10, as here", () => {
   assert.match(sql, /d\.day between p_start and p_start \+ 20/);
   assert.match(sql, /v_qualified := v_days >= 10;/);
   assert.equal(QUALIFYING_DAYS, 10);
-  assert.equal(surveyOpensOn("2026-12-08"), "2026-12-28");
+  assert.equal(surveyOpensOn("2026-12-09"), "2026-12-29");
 });
 
 // ---------------------------------------------------------------------

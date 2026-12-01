@@ -9,6 +9,7 @@ import {
   hasRoom,
   planVisitor,
   readVisitorState,
+  hummingbirdNeedsMirror,
   visitStamp,
   visitorFor,
   visitorForBand,
@@ -209,4 +210,14 @@ test("room: closer than the clearance counts as no room", () => {
 
 test("room: a box above or below the envelope doesn't block", () => {
   assert.equal(hasRoom(box(300, 100, 400, 180), [box(300, 0, 400, 50), box(300, 200, 400, 260)]), true);
+});
+
+test("the hummingbird mirrors to the flower's left only when the right would leave the screen", () => {
+  // 1440 desktop: plant 102.9px wide, 92px from the right edge of a 1440 viewport.
+  assert.equal(hummingbirdNeedsMirror({ left: 1440 - 92 - 102.9, width: 102.9 }, 1440), false);
+  // 390 and 360 phones: plant 75.4px, 20px from the edge.
+  assert.equal(hummingbirdNeedsMirror({ left: 390 - 20 - 75.4, width: 75.4 }, 390), true);
+  assert.equal(hummingbirdNeedsMirror({ left: 360 - 20 - 75.4, width: 75.4 }, 360), true);
+  // Nothing laid out (a test DOM): never.
+  assert.equal(hummingbirdNeedsMirror({ left: 0, width: 0 }, 0), false);
 });

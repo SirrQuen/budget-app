@@ -3300,7 +3300,7 @@ application never says whether an invite code is valid.
 
 Privacy: a data-handling change under the policy's own notice clause.
 The policy gains "If you're a beta tester: the Founding 50" (Last
-updated December 1, 2026); the tester note
+updated December 9, 2026, the deploy date); the tester note
 (docs/tester-notes/2026-12-01-founding-50.md) is before-deploy and Matt
 emails testers first.
 

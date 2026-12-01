@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Last updated: December 1, 2026**
+**Last updated: December 9, 2026**
 
 Sorrel is a personal budgeting app operated by **MW Cyber Architects LLC**. This policy explains what we collect, where it lives, who can see it, and what happens when you leave.
 

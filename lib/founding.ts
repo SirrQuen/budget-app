@@ -12,7 +12,7 @@ import type { MarkState, TimeBand } from "@/lib/timeOfDay";
  * date as founding_programme_start() in migration 84; lib/founding.test.ts
  * reads it from there. Change both together.
  */
-export const PROGRAMME_START = "2026-12-08";
+export const PROGRAMME_START = "2026-12-09";
 
 /** Days in the window, the account's first day (or PROGRAMME_START) included. */
 export const WINDOW_DAYS = 21;

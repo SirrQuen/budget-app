@@ -66,7 +66,7 @@ language sql
 immutable
 set search_path to ''
 as $$
-  select date '2026-12-08';
+  select date '2026-12-09';
 $$;
 
 comment on function public.founding_programme_start() is

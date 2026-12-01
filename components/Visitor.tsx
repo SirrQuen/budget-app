@@ -12,7 +12,9 @@ import {
   VISITOR_PERCH,
   VISITOR_SEEN_KEY,
   VISITOR_SIZE,
+  HUMMINGBIRD_MIRRORED_PERCH,
   hasRoom,
+  hummingbirdNeedsMirror,
   planVisitor,
   readVisitorState,
   visitStamp,
@@ -42,6 +44,10 @@ const BEAT_MS = 400;
 // visitor-fly-hummingbird), so its envelope reaches that way instead.
 const ENVELOPE = { left: 24, top: 56, right: 14, bottom: 12 } as const;
 const HUMMINGBIRD_ENVELOPE = { left: 8, top: 64, right: 88, bottom: 8 } as const;
+// Mirrored, on the flower's left (a phone), it drops in on a steeper, shorter
+// arc (visitor-fly-hummingbird-near), so its path stays clear of the header's
+// "Your Sorrel" button to its left.
+const HUMMINGBIRD_MIRRORED_ENVELOPE = { left: 48, top: 72, right: 8, bottom: 8 } as const;
 
 const TEXT_OR_CONTROL = "h1, p, button, a, input, select, textarea, [data-visitor-avoid]";
 
@@ -64,15 +70,19 @@ export function measureRoom(slot: HTMLElement | null): boolean {
   const s = slot.getBoundingClientRect();
   if (s.width === 0 && s.height === 0) return false;
   const hummingbird = slot.dataset.visitorKind === "hummingbird";
-  // The hummingbird hovers to the right of the plant: where the plant sits
-  // near the screen's edge (a phone), there is no room for it at all.
-  if (hummingbird && s.right > document.documentElement.clientWidth) return false;
-  const pad = hummingbird ? HUMMINGBIRD_ENVELOPE : ENVELOPE;
+  const mirrored = slot.dataset.mirrored === "true";
+  // The hummingbird reaches past the plant's box: off the screen on either
+  // side, it isn't shown (the mirror normally keeps it on).
+  if (hummingbird && (mirrored ? s.left < 0 : s.right > document.documentElement.clientWidth)) return false;
+  const base = !hummingbird ? ENVELOPE : mirrored ? HUMMINGBIRD_MIRRORED_ENVELOPE : HUMMINGBIRD_ENVELOPE;
+  // The hummingbird's flight is in its own pixels; on a phone the slot is drawn
+  // at 85%, and so is the flight.
+  const k = hummingbird ? s.width / VISITOR_SIZE.hummingbird.w : 1;
   const envelope: Box = {
-    left: s.left - pad.left,
-    top: s.top - pad.top,
-    right: s.right + pad.right,
-    bottom: s.bottom + pad.bottom,
+    left: s.left - base.left * k,
+    top: s.top - base.top * k,
+    right: s.right + base.right * k,
+    bottom: s.bottom + base.bottom * k,
   };
   const others: Box[] = [];
   for (const el of header.querySelectorAll(TEXT_OR_CONTROL)) {
@@ -123,6 +133,8 @@ export function Visitor({
   const reduced = useReducedMotion();
   const [stage, setStage] = useState<Stage>("idle");
   const [room, setRoom] = useState(false);
+  // The hummingbird on the flower's left, mirrored, where the right has no room.
+  const [mirrored, setMirrored] = useState(false);
   const [landed, setLanded] = useState(false);
   const slotRef = useRef<HTMLDivElement>(null);
   const mountedAt = useRef(0);
@@ -130,7 +142,17 @@ export function Visitor({
 
   // Is there room, now and as the layout changes? Hidden, not squeezed.
   useEffect(() => {
-    const check = () => setRoom(measure(slotRef.current));
+    const check = () => {
+      const slot = slotRef.current;
+      const plant = slot?.parentElement?.getBoundingClientRect();
+      const mirror =
+        kind === "hummingbird" && plant !== undefined
+          ? hummingbirdNeedsMirror(plant, document.documentElement.clientWidth)
+          : false;
+      setMirrored(mirror);
+      // A flip re-runs this effect, so room is measured where it now stands.
+      if (mirror === mirrored) setRoom(measure(slot));
+    };
     const raf = requestAnimationFrame(check);
     const header = headerFor(slotRef.current);
     const observer = typeof ResizeObserver !== "undefined" && header ? new ResizeObserver(check) : null;
@@ -141,7 +163,7 @@ export function Visitor({
       observer?.disconnect();
       window.removeEventListener("resize", check);
     };
-  }, [measure]);
+  }, [measure, kind, mirrored]);
 
   // What to show, once, from storage. A render writes nothing: "seen" is
   // recorded only when an arrival actually starts.
@@ -230,28 +252,32 @@ export function Visitor({
       aria-hidden="true"
       data-visitor-slot=""
       data-visitor-kind={kind}
+      data-mirrored={mirrored ? "true" : undefined}
       // The slot never takes a pointer; only the visitor's own box does.
       className="pointer-events-none absolute flex origin-bottom items-end justify-center max-sm:scale-[0.85]"
       style={{
         width: VISITOR_SIZE[kind].w,
         height: VISITOR_SIZE[kind].h,
-        left: `calc(${VISITOR_PERCH[kind].x}% - ${VISITOR_SIZE[kind].w / 2}px)`,
-        bottom: `${VISITOR_PERCH[kind].y}%`,
+        left: `calc(${(mirrored ? HUMMINGBIRD_MIRRORED_PERCH : VISITOR_PERCH[kind]).x}% - ${VISITOR_SIZE[kind].w / 2}px)`,
+        bottom: `${(mirrored ? HUMMINGBIRD_MIRRORED_PERCH : VISITOR_PERCH[kind]).y}%`,
       }}
     >
       {shown ? (
-        <div
-          data-visitor={kind}
-          data-stage={stage}
-          className={`visitor ${stage === "arrive" ? "visitor--arrive" : ""} ${stage === "leaving" ? "visitor--away" : ""}`}
-          style={{ pointerEvents: stage === "perched" || (stage === "arrive" && landed) ? "auto" : "none" }}
-          onClick={sendAway}
-          onAnimationEnd={(e) => {
-            if (e.target === e.currentTarget && e.animationName.startsWith("visitor-fly")) setLanded(true);
-          }}
-        >
-          <div className="visitor__body">
-            <Drawing kind={kind} gradientId={gradientId} />
+        // Mirrored, the whole visitor flips -- its flight and its exit too.
+        <div data-visitor-mirror={mirrored ? "" : undefined} style={mirrored ? { transform: "scaleX(-1)" } : undefined}>
+          <div
+            data-visitor={kind}
+            data-stage={stage}
+            className={`visitor ${stage === "arrive" ? "visitor--arrive" : ""} ${stage === "leaving" ? "visitor--away" : ""}`}
+            style={{ pointerEvents: stage === "perched" || (stage === "arrive" && landed) ? "auto" : "none" }}
+            onClick={sendAway}
+            onAnimationEnd={(e) => {
+              if (e.target === e.currentTarget && e.animationName.startsWith("visitor-fly")) setLanded(true);
+            }}
+          >
+            <div className="visitor__body">
+              <Drawing kind={kind} gradientId={gradientId} />
+            </div>
           </div>
         </div>
       ) : null}

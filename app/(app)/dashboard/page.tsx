@@ -307,6 +307,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <NoTransactionsView
           header={banner}
           billsCard={billsCard}
+          surveyLine={surveyLineVisible(founding, today) ? <SurveyLine /> : null}
           accounts={balancesResult.data ?? []}
           accountsError={balancesResult.error}
           netWorth={netWorthResult.data?.net_worth ?? null}
