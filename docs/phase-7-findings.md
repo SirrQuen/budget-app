@@ -3381,3 +3381,9 @@ user_activity_days rows for any user (read-only count). Note: next dev
 keeps lib/legalDocuments.ts's markdown read and some route modules
 until they're recompiled, so a date change can need a dev-server restart
 to show; a build reads them fresh.
+
+**Test runs, sorrel-dev (tztbebdzlezlhvsbylsf), 2026-12-01, after 84 as
+edited for the gate and the 2026-12-05 start** (docs/84-dev-update.sql
+applied, start read back as 2026-12-05; run by Matt):
+- founding-50-test.sql: 58 rows, 0 false, ALL PASS.
+- rls-isolation-test.sql: 706 rows, 0 false, ALL PASS.
