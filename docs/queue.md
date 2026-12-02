@@ -227,7 +227,14 @@ Listed so they aren't queued again.
   Part C. `read-excel-file` 9.3.17, pinned exactly, dependencies pinned
   by `overrides`; read in a Web Worker after a pre-scan of the zip.
   Tester note: docs/tester-notes/2026-11-29-excel-import.md (deploy-day,
-  via What's new).
+  via What's new). Browser check 2026-12-01 (localhost, sorrel-dev, after
+  deploy): the type choice, sheet picker ("Activity (6 rows)" / "Notes")
+  and header picker (row 3 found under a title row) at 390 and 1440, dark
+  and light, no horizontal scroll; the 20 s timeout with a Worker that
+  never replies (patched in the page, not committed): the message at
+  20.2 s, the worker terminated once, the file input usable again.
+  scripts/make-xlsx-fixtures.ts's zz-small.xlsx; nothing imported.
+  Nothing broken.
 
 - **"Turn into a transfer" (migrations 80, 81).** Deployed 2026-11-24.
   Main was fast-forwarded to `9ac8506` (`turn-into-transfer`, squashed);

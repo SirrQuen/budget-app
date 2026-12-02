@@ -3256,6 +3256,16 @@ v_card_goal_breakdown, two grant rows, six 2p rows).
 Matt; main deployed at `1844f60`): view-acl-check.sql (read-only), 22
 views checked, 0 failed.
 
+**Browser check, localhost against sorrel-dev, 2026-12-01** (after
+deploy; never recorded before): 1440 and 390, dark and light. The ZZ
+Card payoff card and "Where it stands" ($447.62 - $100.00 + $40.00 +
+$5.00 = $392.62); the New charges and Interest charges drill-downs
+(`/transactions?goal=...&line=`), one row each, matching totals; "ZZ
+Interest charges" set to Neither folds the $5.00 into New charges
+(+$45.00) and shows "Mark a category as interest charges...", set back to
+Interest charges restores the line. No horizontal scroll at 390. Nothing
+broken.
+
 
 ## Founding 50: what counts as a day, and when the window starts (2026-12-01)
 
@@ -3300,7 +3310,8 @@ application never says whether an invite code is valid.
 
 Privacy: a data-handling change under the policy's own notice clause.
 The policy gains "If you're a beta tester: the Founding 50" (Last
-updated December 9, 2026, the deploy date); the tester note
+updated December 5, 2026, the programme start; first ruled December 9,
+the deploy date, then moved to the start on 2026-12-01 with the gate below); the tester note
 (docs/tester-notes/2026-12-01-founding-50.md) is before-deploy and Matt
 emails testers first.
 
@@ -3342,4 +3353,31 @@ docs/founding-50-test.sql gains section 1b (the day before: nothing
 kept; on the day: kept), so it expects 58 checks;
 rls-isolation-test.sql pins the start to today before 2m, so its
 where-you-heard checks test the rule as it applies from the start (706
-rows, unchanged).
+rows, unchanged). **PROGRAMME_START moved to 2026-12-05** (ruled
+2026-12-01): 84, lib/founding.ts, docs/84-dev-update.sql,
+founding-50-test.sql section 1, the policy's Last updated and the tester
+note (relabelled "before the start date (Dec 5)"). The 2026-12-09 test
+runs above were before this; sorrel-dev needs docs/84-dev-update.sql and
+both scripts again. The database-side date rule and founding_status()
+returning the user's own code before the start: approved 2026-12-01.
+
+**Browser check, localhost against sorrel-dev, 2026-12-01/02**, 1440 and
+390, dark and light. Live, under temporary overrides (PROGRAMME_START in
+lib/founding.ts; founding_programme_start() on dev at today - 10, then
+today - 20, with fixture days; the hummingbird's weekday/hours check; the
+no-transactions view forced; /beta's signed-in redirect lifted -- none
+committed, all removed): the progress card ("7 of 10 days so far ·
+survey on Friday 11 December", invite code + Copy); the survey line on
+both dashboard views; the survey sent ("You're Founding gardener #1");
+the member card; the hummingbird right of the flower at 1440 and
+mirrored on its left at 390, beak to the flower; /beta's where-you-heard
+and, after "A friend invited me", the invite-code field; /privacy on the
+new policy (Last updated December 5, 2026). Gate shut again (overrides
+removed, dev restored, docs/84-dev-update.sql re-run, start read back as
+2026-12-05): no card, no code, no survey line, a firefly not the
+hummingbird, /beta without the two questions, /privacy on the November
+29 policy signed in and out; after two dashboard loads, 0
+user_activity_days rows for any user (read-only count). Note: next dev
+keeps lib/legalDocuments.ts's markdown read and some route modules
+until they're recompiled, so a date change can need a dev-server restart
+to show; a build reads them fresh.

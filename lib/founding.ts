@@ -12,7 +12,7 @@ import type { MarkState, TimeBand } from "@/lib/timeOfDay";
  * date as founding_programme_start() in migration 84; lib/founding.test.ts
  * reads it from there. Change both together.
  */
-export const PROGRAMME_START = "2026-12-09";
+export const PROGRAMME_START = "2026-12-05";
 
 /**
  * THE gate. Before PROGRAMME_START nothing of the Founding 50 exists for

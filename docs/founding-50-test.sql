@@ -158,7 +158,7 @@ declare
   v_real date := public.founding_programme_start();
 begin
   perform pg_temp.rec('1 founding_programme_start() is lib/founding.ts PROGRAMME_START',
-    '2026-12-09', v_real::text);
+    '2026-12-05', v_real::text);
   -- Created today: the window starts at greatest(today, the programme start).
   perform pg_temp.rec('1 a new account''s window starts at greatest(created day, programme start)',
     greatest(current_date, v_real)::text, split_part(pg_temp.status(u_new), '|', 2));
