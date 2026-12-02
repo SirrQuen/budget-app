@@ -3387,3 +3387,11 @@ edited for the gate and the 2026-12-05 start** (docs/84-dev-update.sql
 applied, start read back as 2026-12-05; run by Matt):
 - founding-50-test.sql: 58 rows, 0 false, ALL PASS.
 - rls-isolation-test.sql: 706 rows, 0 false, ALL PASS.
+
+**Production (ybdwqyihvbokowocvlgq), 2026-12-01, after 84** (pushed by
+Matt; main deployed at `fbb778a`, a fast-forward). Read-only, by Claude:
+latest migration 20261201000084; founding_programme_start() is
+2026-12-05; 0 user_activity_days rows; view-acl-check.sql 22 views
+checked, 0 failed. mysorrel.com before the start: /privacy serves the
+November 29 policy, rendered per request (no-store); /beta has no
+where-you-heard question.
