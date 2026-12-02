@@ -231,6 +231,19 @@ export const BETA_SECTIONS: readonly BetaSection[] = [
   { number: 4, title: "Last one", fields: ["reason", "heard_from", "invite_code", "consent"] },
 ];
 
+/** The Founding 50's two questions: not asked before the programme starts. */
+export const FOUNDING_BETA_FIELDS: readonly BetaField[] = ["heard_from", "invite_code"];
+
+/**
+ * The sections as the form shows them. Before the programme starts
+ * (foundingLive(today) false, lib/founding.ts) without "Where did you hear
+ * about Sorrel?" and the invite code; from that day, all of BETA_SECTIONS.
+ */
+export function betaSections(foundingLive: boolean): readonly BetaSection[] {
+  if (foundingLive) return BETA_SECTIONS;
+  return BETA_SECTIONS.map((s) => ({ ...s, fields: s.fields.filter((f) => !FOUNDING_BETA_FIELDS.includes(f)) }));
+}
+
 /** Every field, in page order -- the order the error summary lists them. */
 export const BETA_FIELD_ORDER: readonly BetaField[] = BETA_SECTIONS.flatMap((s) => s.fields);
 
@@ -282,7 +295,9 @@ export const EMPTY_BETA_ANSWERS: BetaAnswers = {
 
 export type BetaErrors = Partial<Record<BetaField, string>>;
 
-export type BetaApplication = Omit<BetaAnswers, "consent" | "invite_code"> & {
+export type BetaApplication = Omit<BetaAnswers, "consent" | "invite_code" | "heard_from"> & {
+  /** Null before the programme starts: the question isn't asked. */
+  heard_from: string | null;
   /** Normalised, and null unless heard_from is "A friend invited me". */
   invite_code: string | null;
   consent: true;
@@ -300,9 +315,11 @@ function codeOn(field: BetaChoiceField, value: unknown): value is string {
  * The rule, field by field. Name: trimmed, 1-100 characters. Email: the
  * waitlist's rule (trimmed, lower-cased, plausible). Each "pick one" a code
  * on its list; "pick all" at least one, every element on the list, repeats
- * dropped. Consent ticked.
+ * dropped. Consent ticked. Before the programme starts (foundingLive false)
+ * where-you-heard and the invite code aren't asked: never required, never
+ * kept, whatever the form sent.
  */
-export function validateBetaApplication(answers: BetaAnswers): BetaValidation {
+export function validateBetaApplication(answers: BetaAnswers, foundingLive: boolean): BetaValidation {
   const errors: BetaErrors = {};
 
   const fullName = answers.full_name.trim();
@@ -315,6 +332,7 @@ export function validateBetaApplication(answers: BetaAnswers): BetaValidation {
 
   for (const question of Object.values(BETA_QUESTIONS)) {
     if (question.kind === "many") continue;
+    if (!foundingLive && FOUNDING_BETA_FIELDS.includes(question.name)) continue;
     if (!codeOn(question.name, answers[question.name])) errors[question.name] = question.missing;
   }
 
@@ -335,16 +353,18 @@ export function validateBetaApplication(answers: BetaAnswers): BetaValidation {
       full_name: fullName,
       email: email.email!,
       money_methods: methods,
+      heard_from: foundingLive ? answers.heard_from : null,
       // Optional, never an error: kept only with "A friend invited me".
-      invite_code: answers.heard_from === HEARD_FROM_FRIEND ? normaliseInviteCode(answers.invite_code) : null,
+      invite_code:
+        foundingLive && answers.heard_from === HEARD_FROM_FRIEND ? normaliseInviteCode(answers.invite_code) : null,
       consent: true,
     },
   };
 }
 
 /** Is every field in this section answered? Drives the progress line. */
-export function betaSectionComplete(section: BetaSection, answers: BetaAnswers): boolean {
-  const result = validateBetaApplication(answers);
+export function betaSectionComplete(section: BetaSection, answers: BetaAnswers, foundingLive: boolean): boolean {
+  const result = validateBetaApplication(answers, foundingLive);
   if (result.ok) return true;
   return section.fields.every((field) => result.errors[field] === undefined);
 }

@@ -14,6 +14,21 @@ import type { MarkState, TimeBand } from "@/lib/timeOfDay";
  */
 export const PROGRAMME_START = "2026-12-09";
 
+/**
+ * THE gate. Before PROGRAMME_START nothing of the Founding 50 exists for
+ * anyone: no day recorded, no survey line, no card, no invite code, no
+ * hummingbird, no where-you-heard or invite-code question on /beta, and
+ * /privacy shows the policy before it. `today` is the viewer's day --
+ * getToday() on the server, useToday() in a Client Component: the user's
+ * zone when signed in, UTC for a visitor with none, exactly what
+ * current_date is in a request (migration 40). The database applies the
+ * same rule to its writes against founding_programme_start() (migration 84).
+ * Never compare to PROGRAMME_START anywhere else.
+ */
+export function foundingLive(today: string): boolean {
+  return today >= PROGRAMME_START;
+}
+
 /** Days in the window, the account's first day (or PROGRAMME_START) included. */
 export const WINDOW_DAYS = 21;
 /** Days opened, inside the window, that qualify. */

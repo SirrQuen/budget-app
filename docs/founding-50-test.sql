@@ -21,6 +21,7 @@
 -- known values, and never committed.
 --
 --   1  The real programme start, and a new account's window on it
+--   1b The gate: the day before the start, nothing kept; on the day, kept
 --   2  The window starts at greatest(created day, programme start)
 --   3  Days opened: one row per day; outside the window doesn't count
 --   4  The survey: not before day 21; a non-qualifier gets no place
@@ -161,6 +162,82 @@ begin
   -- Created today: the window starts at greatest(today, the programme start).
   perform pg_temp.rec('1 a new account''s window starts at greatest(created day, programme start)',
     greatest(current_date, v_real)::text, split_part(pg_temp.status(u_new), '|', 2));
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 1b. The gate (ruled 2026-12-01): before the start nothing is kept --
+--     no day opened, no where-you-heard, no friend's code -- and on the
+--     start day all three are. current_date is the user's day (UTC here,
+--     as for anon in a request).
+-- ---------------------------------------------------------------------
+-- One application as anon: 'ok' or the SQLSTATE.
+create function pg_temp.beta(p_email text, p_heard text, p_code text) returns text language plpgsql as $$
+declare v text := 'ok';
+begin
+  perform pg_temp.become_anon();
+  begin
+    perform public.submit_beta_application(
+      p_email, 'F50 Gate', 'age_25_34', 'describes_other', 'experience_some',
+      array['method_other'], 'challenge_bills', 'want_safe_to_spend', 'available_yes',
+      'comfortable_yes', 'frequency_daily', 'reason_other', p_heard, p_code, true, '');
+  exception when others then
+    v := sqlstate;
+  end;
+  perform pg_temp.unbecome();
+  return v;
+end
+$$;
+
+-- The programme starts tomorrow.
+create or replace function public.founding_programme_start()
+returns date language sql stable set search_path to '' as $$ select current_date + 1 $$;
+
+do $$
+declare
+  u uuid := pg_temp.mk_user('gate-before', 5);
+  n bigint;
+  v text;
+begin
+  perform pg_temp.become(u);
+  perform public.record_day_opened();
+  perform pg_temp.unbecome();
+  select count(*) into n from public.user_activity_days where userid = u;
+  perform pg_temp.rec('1b the day before: record_day_opened() keeps nothing', '0', n::text);
+
+  v := pg_temp.beta('f50-test-gate-1@example.invalid', 'heard_friend', 'roselle-zz99');
+  select coalesce(b.heard_from, 'null') || ' ' || coalesce(b.invite_code_entered, 'null') into v
+    from public.beta_applications b where b.email = 'f50-test-gate-1@example.invalid';
+  perform pg_temp.rec('1b the day before: where-you-heard and a code sent are not kept', 'null null', v);
+
+  perform pg_temp.rec('1b the day before: an application without where-you-heard is accepted', 'ok',
+    pg_temp.beta('f50-test-gate-2@example.invalid', null, ''));
+end
+$$;
+
+-- The programme starts today.
+create or replace function public.founding_programme_start()
+returns date language sql stable set search_path to '' as $$ select current_date $$;
+
+do $$
+declare
+  u uuid := pg_temp.mk_user('gate-on', 5);
+  n bigint;
+  v text;
+begin
+  perform pg_temp.become(u);
+  perform public.record_day_opened();
+  perform pg_temp.unbecome();
+  select count(*) into n from public.user_activity_days where userid = u and day = current_date;
+  perform pg_temp.rec('1b on the day: record_day_opened() keeps today', '1', n::text);
+
+  perform pg_temp.rec('1b on the day: an application without where-you-heard is refused', '22023',
+    pg_temp.beta('f50-test-gate-3@example.invalid', null, ''));
+
+  v := pg_temp.beta('f50-test-gate-4@example.invalid', 'heard_friend', 'roselle-zz99');
+  select coalesce(b.heard_from, 'null') || ' ' || coalesce(b.invite_code_entered, 'null') into v
+    from public.beta_applications b where b.email = 'f50-test-gate-4@example.invalid';
+  perform pg_temp.rec('1b on the day: where-you-heard and the code are kept', 'heard_friend ROSELLE-ZZ99', v);
 end
 $$;
 
@@ -413,10 +490,10 @@ with tally as (
 select check_ as check, expected, actual, pass
   from (select seq, check_, expected, actual, pass from f50_results
         union all
-        select 2147483647, 'SUMMARY', 'ALL PASS (52 checks, 0 false)',
+        select 2147483647, 'SUMMARY', 'ALL PASS (58 checks, 0 false)',
                t.total || ' rows, ' || t.failed || ' false -- '
-                 || case when t.failed = 0 and t.total = 52 then 'ALL PASS' else 'NOT PASSED' end,
-               t.failed = 0 and t.total = 52
+                 || case when t.failed = 0 and t.total = 58 then 'ALL PASS' else 'NOT PASSED' end,
+               t.failed = 0 and t.total = 58
           from tally t) x
  order by seq;
 

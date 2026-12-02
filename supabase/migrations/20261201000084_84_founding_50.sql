@@ -44,6 +44,16 @@
 -- 5. founding_status(): everything Your Sorrel, the dashboard's survey
 --    line and the hummingbird need, in one read.
 --
+-- 6. Nothing before the start (ruled 2026-12-01, so 84 can reach
+--    production ahead of it). Before founding_programme_start(), on
+--    current_date (the user's day; UTC for anon), record_day_opened()
+--    records nothing and submit_beta_application() neither requires nor
+--    keeps where-you-heard or a friend's code. The survey can't open
+--    before start + 20 anyway. What 84 does write at once: the invite-code
+--    backfill and handle_new_user()'s code for new accounts -- random,
+--    unlinked to anything, shown to nobody until the start (the app's
+--    foundingLive() in lib/founding.ts gates every screen).
+--
 -- New rows are part of the account: every userid references profiles
 -- ON DELETE CASCADE, so delete_own_account() (which deletes the auth
 -- user, cascading to profiles) removes them with no change to it.
@@ -107,11 +117,12 @@ as $$
   insert into public.user_activity_days (userid, day)
   select auth.uid(), current_date
    where auth.uid() is not null
+     and current_date >= public.founding_programme_start()
   on conflict (userid, day) do nothing;
 $$;
 
 comment on function public.record_day_opened() is
-  'Records that the caller opened Sorrel today: current_date, the user''s day inside a request (migration 40). At most one row per day; a repeat does nothing. Called from a client effect, never a render (migration 84).';
+  'Records that the caller opened Sorrel today: current_date, the user''s day inside a request (migration 40). At most one row per day; a repeat does nothing. Before founding_programme_start() it records nothing: no day is kept before the programme (and the privacy policy that covers it) starts. Called from a client effect, never a render (migration 84).';
 
 revoke all on function public.record_day_opened() from public, anon, authenticated, service_role;
 grant execute on function public.record_day_opened() to authenticated;
@@ -273,7 +284,13 @@ declare
   v_email   text := lower(btrim(p_email));
   v_name    text := btrim(p_full_name);
   v_methods text[];
+  v_heard   text := nullif(btrim(p_heard_from), '');
   v_code    text;
+  -- The Founding 50's two questions exist from the programme's start, on
+  -- current_date: UTC for anon, as lib/founding.ts foundingLive() is for a
+  -- visitor with no account. Before it, neither is required or kept,
+  -- whatever is sent.
+  v_live    boolean := current_date >= public.founding_programme_start();
 begin
   -- The honeypot, first: the normal answer, nothing stored.
   if nullif(btrim(p_website), '') is not null then
@@ -291,7 +308,9 @@ begin
     raise exception 'full name must be 1 to 100 characters' using errcode = '22023';
   end if;
 
-  if p_heard_from is null then
+  if not v_live then
+    v_heard := null;
+  elsif v_heard is null then
     raise exception 'where you heard about Sorrel is required' using errcode = '22023';
   end if;
 
@@ -317,7 +336,7 @@ begin
   -- upper case, at most 40 characters, empty = none. Never looked up --
   -- whatever was typed is kept and nothing is said about it (ruled
   -- 2026-12-01). lib/betaApplication.ts normaliseInviteCode() is the same.
-  if p_heard_from = 'heard_friend' then
+  if v_heard = 'heard_friend' then
     v_code := nullif(left(upper(regexp_replace(coalesce(p_invite_code, ''), '[[:space:]]', '', 'g')), 40), '');
   end if;
 
@@ -328,7 +347,7 @@ begin
   ) values (
     v_email, v_name, p_age_range, p_describes, p_experience, v_methods,
     p_challenge, p_want, p_availability, p_comfortable, p_frequency, p_reason,
-    p_heard_from, v_code, now()
+    v_heard, v_code, now()
   )
   on conflict (email) do update set
     full_name           = excluded.full_name,
@@ -350,7 +369,7 @@ end
 $$;
 
 comment on function public.submit_beta_application(text, text, text, text, text, text[], text, text, text, text, text, text, text, text, boolean, text) is
-  'The only way into beta_applications (migrations 75, 84). anon only. Returns void whether the email is new or repeat (a repeat replaces that application). heard_from required; a friend''s invite code stored normalised and never checked. Honeypot p_website filled: returns, stores nothing. Rate limit: 100 writes per rolling hour, P0001 beta_rate_limited.';
+  'The only way into beta_applications (migrations 75, 84). anon only. Returns void whether the email is new or repeat (a repeat replaces that application). heard_from required from founding_programme_start() (current_date, UTC for anon), and before it neither it nor a code is kept; a friend''s invite code stored normalised and never checked. Honeypot p_website filled: returns, stores nothing. Rate limit: 100 writes per rolling hour, P0001 beta_rate_limited.';
 
 revoke all on function public.submit_beta_application(text, text, text, text, text, text[], text, text, text, text, text, text, text, text, boolean, text)
   from public, anon, authenticated, service_role;

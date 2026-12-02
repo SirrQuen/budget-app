@@ -1177,6 +1177,14 @@ $$;
 --     identically
 -- ---------------------------------------------------------------------
 
+-- Where-you-heard and a friend's code are asked only from the Founding 50's
+-- start (migration 84): before it the function neither requires nor keeps
+-- them. These checks are of the rule once it applies, whatever today's
+-- date, so the programme starts today for the rest of this transaction.
+-- docs/founding-50-test.sql checks the day before and the day itself.
+create or replace function public.founding_programme_start()
+returns date language sql stable set search_path to '' as $$ select current_date $$;
+
 -- One submission as anon, the way PostgREST runs an unauthenticated rpc.
 -- Defaults are a complete, valid application; p_set overrides any of
 -- them. Returns 'ok' or the SQLSTATE.

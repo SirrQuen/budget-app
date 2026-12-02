@@ -5,7 +5,7 @@ import { markStateAt, seasonAt, timeBandAt, type TimeBand } from "@/lib/timeOfDa
 import { DashboardBanner } from "./DashboardBanner";
 import { SurveyLine } from "./SurveyLine";
 import { getFoundingStatus } from "@/lib/db/founding";
-import { surveyLineVisible } from "@/lib/founding";
+import { foundingLive, surveyLineVisible } from "@/lib/founding";
 import {
   getDashboardOnboarding,
   classifyDashboardStage,
@@ -189,7 +189,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     // weekday. Read-only; a failed read is no line and no hummingbird.
     getFoundingStatus(),
   ]);
-  const founding = foundingResult.data;
+  // Nothing of it before the programme starts (foundingLive, lib/founding.ts):
+  // no survey line, no hummingbird.
+  const founding = foundingLive(today) ? foundingResult.data : null;
 
   // A failed profile read just means no name -- "Welcome back" alone.
   const welcome = welcomeMessage(greetingResult.data ?? {}, firstSession, band);

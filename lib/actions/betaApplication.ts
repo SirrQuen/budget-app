@@ -1,6 +1,8 @@
 "use server";
 
 import { submitBetaApplication } from "@/lib/db/betaApplications";
+import { getToday } from "@/lib/db/settings";
+import { foundingLive } from "@/lib/founding";
 import {
   betaAnswersFromFormData,
   betaFirstName,
@@ -21,7 +23,10 @@ export async function submitBetaApplicationAction(
   _prev: BetaActionState,
   formData: FormData,
 ): Promise<BetaActionState> {
-  const result = validateBetaApplication(betaAnswersFromFormData(formData));
+  // The Founding 50's questions only from the programme's start: the same
+  // day the page decided on (getToday(); a visitor with no account is UTC,
+  // as the database is for anon).
+  const result = validateBetaApplication(betaAnswersFromFormData(formData), foundingLive(await getToday()));
   if (!result.ok) return { errors: result.errors };
 
   const honeypot = formData.get("website");

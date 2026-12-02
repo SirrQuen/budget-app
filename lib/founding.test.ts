@@ -6,6 +6,7 @@ import {
   PROGRAMME_START,
   QUALIFYING_DAYS,
   foundingCard,
+  foundingLive,
   hummingbirdVisits,
   progressDays,
   surveyLineVisible,
@@ -14,6 +15,7 @@ import {
   type FoundingStatus,
 } from "./founding";
 import { markStateForHour, timeBand, wallClockInZone } from "./timeOfDay";
+import { addDaysISO, todayInZone } from "./date";
 
 // ---------------------------------------------------------------------
 // Parity: one programme start, stated twice. SQL can't import TypeScript,
@@ -140,4 +142,42 @@ test("its hours are 7:00-16:59 in the user's zone, at every boundary, in two zon
   assert.equal(at("Asia/Tokyo", "2026-11-30T22:00:00Z"), true); // 7:00
   assert.equal(at("Asia/Tokyo", "2026-12-01T07:59:00Z"), true); // 16:59
   assert.equal(at("Asia/Tokyo", "2026-12-01T08:00:00Z"), false); // 17:00
+});
+
+// ---------------------------------------------------------------------
+// The gate: foundingLive(today), today in the viewer's zone.
+// ---------------------------------------------------------------------
+test("foundingLive: false the day before the start, true on the day and after", () => {
+  assert.equal(foundingLive(addDaysISO(PROGRAMME_START, -1)), false);
+  assert.equal(foundingLive(PROGRAMME_START), true);
+  assert.equal(foundingLive(addDaysISO(PROGRAMME_START, 1)), true);
+});
+
+test("foundingLive follows the viewer's zone: Auckland reaches the start day before Los Angeles", () => {
+  // 00:30 on the start day in Auckland (UTC+13 in December) is 11:30 UTC
+  // the day before -- 03:30 that day in Los Angeles (UTC-8).
+  const [y, m, d] = PROGRAMME_START.split("-").map(Number);
+  const instant = new Date(Date.UTC(y, m - 1, d - 1, 11, 30));
+  const auckland = todayInZone("Pacific/Auckland", instant);
+  const losAngeles = todayInZone("America/Los_Angeles", instant);
+  assert.equal(auckland, PROGRAMME_START);
+  assert.equal(losAngeles, addDaysISO(PROGRAMME_START, -1));
+  assert.equal(foundingLive(auckland), true);
+  assert.equal(foundingLive(losAngeles), false);
+
+  // 23:59 the day before in Los Angeles: still not; 00:00 on the day: live.
+  const laLastMinute = new Date(Date.UTC(y, m - 1, d, 7, 59));
+  const laMidnight = new Date(Date.UTC(y, m - 1, d, 8, 0));
+  assert.equal(foundingLive(todayInZone("America/Los_Angeles", laLastMinute)), false);
+  assert.equal(foundingLive(todayInZone("America/Los_Angeles", laMidnight)), true);
+  // A visitor with no zone is UTC, as current_date is for anon.
+  assert.equal(foundingLive(todayInZone(null, laLastMinute)), true);
+  assert.equal(foundingLive(todayInZone(null, new Date(Date.UTC(y, m - 1, d - 1, 23, 59)))), false);
+});
+
+test("the database gates its writes on the same start", () => {
+  // record_day_opened() keeps nothing before founding_programme_start();
+  // submit_beta_application() neither requires nor keeps the two answers.
+  assert.match(sql, /and current_date >= public\.founding_programme_start\(\)\s+on conflict \(userid, day\) do nothing/);
+  assert.match(sql, /v_live\s+boolean := current_date >= public\.founding_programme_start\(\);/);
 });

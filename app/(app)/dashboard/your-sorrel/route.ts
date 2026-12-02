@@ -2,7 +2,7 @@ import { getUser } from "@/lib/auth/dal";
 import { getYourSorrel } from "@/lib/db/milestones";
 import { getFoundingStatus } from "@/lib/db/founding";
 import { getTimeZone, getToday } from "@/lib/db/settings";
-import { foundingCard, type FoundingCard } from "@/lib/founding";
+import { foundingCard, foundingLive, type FoundingCard } from "@/lib/founding";
 import { dateInZone } from "@/lib/milestones";
 
 // The Your Sorrel panel's dates. Read when the panel OPENS, never on a page
@@ -29,7 +29,8 @@ export async function GET() {
     return Response.json({ error: result.error }, { status: 503, headers: NO_STORE });
   }
   // A failed Founding 50 read loses the card and the code, never the panel.
-  const s = status.data;
+  // Before the programme starts there's no card and no code (foundingLive).
+  const s = foundingLive(today) ? status.data : null;
   const founding: YourSorrelFounding | null = s
     ? {
         card: foundingCard(s, today, s.earnedAt ? dateInZone(s.earnedAt, timeZone) : null),

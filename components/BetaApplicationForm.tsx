@@ -17,7 +17,7 @@ import {
   BETA_NAME_MAX,
   HEARD_FROM_FRIEND,
   BETA_QUESTIONS,
-  BETA_SECTIONS,
+  betaSections,
   EMPTY_BETA_ANSWERS,
   betaFieldLabel,
   betaSectionComplete,
@@ -58,7 +58,14 @@ const INLINE_LINK = `rounded text-ink underline underline-offset-2 hover:text-ac
 
 const fieldId = (field: BetaField) => `beta-${field.replace("_", "-")}`;
 
-export function BetaApplicationForm({ intro }: { intro: React.ReactNode }) {
+export function BetaApplicationForm({
+  intro,
+  foundingLive,
+}: {
+  intro: React.ReactNode;
+  /** foundingLive(today) from the page: whether the Founding 50's two questions are asked. */
+  foundingLive: boolean;
+}) {
   const [state, action, pending, submit] = useActionForm<BetaActionState>(
     submitBetaApplicationAction,
     undefined,
@@ -102,7 +109,8 @@ export function BetaApplicationForm({ intro }: { intro: React.ReactNode }) {
     );
   }
 
-  const live = validateBetaApplication(answers);
+  const sections = betaSections(foundingLive);
+  const live = validateBetaApplication(answers, foundingLive);
   const clientErrors: BetaErrors = live.ok ? {} : live.errors;
   // The server applies the same rule; its field errors only matter if the
   // two ever disagree.
@@ -110,7 +118,7 @@ export function BetaApplicationForm({ intro }: { intro: React.ReactNode }) {
   const errorFields = BETA_FIELD_ORDER.filter((f) => errors[f] !== undefined);
   const formError = state?.error && !state.errors ? state.error : null;
 
-  const completed = BETA_SECTIONS.filter((s) => betaSectionComplete(s, answers)).length;
+  const completed = sections.filter((s) => betaSectionComplete(s, answers, foundingLive)).length;
 
   const set = <K extends keyof BetaAnswers>(key: K, value: BetaAnswers[K]) =>
     setAnswers((prev) => ({ ...prev, [key]: value }));
@@ -140,7 +148,7 @@ export function BetaApplicationForm({ intro }: { intro: React.ReactNode }) {
 
   return (
     <div className="flex flex-col gap-10">
-      <ProgressLine completed={completed} total={BETA_SECTIONS.length} />
+      <ProgressLine completed={completed} total={sections.length} />
 
       {intro}
 
@@ -187,7 +195,7 @@ export function BetaApplicationForm({ intro }: { intro: React.ReactNode }) {
           <input id="beta-website" name="website" type="text" tabIndex={-1} autoComplete="off" />
         </div>
 
-        {BETA_SECTIONS.map((section) => (
+        {sections.map((section) => (
           <section
             key={section.number}
             aria-labelledby={`beta-section-${section.number}`}

@@ -1,10 +1,15 @@
 import type { Metadata } from "next";
 import { BetaApplicationForm } from "@/components/BetaApplicationForm";
+import { getToday } from "@/lib/db/settings";
+import { foundingLive } from "@/lib/founding";
 
 // The beta tester application (docs/Beta-Application.md). Public -- in the
 // proxy's PUBLIC_PATHS, and in AUTH_REDIRECT_PATHS, so a signed-in visitor
 // goes to the dashboard as they do from "/". No account is needed and
-// nothing here signs anyone up. Static: nothing reads a session.
+// nothing here signs anyone up. Rendered per request, not static: the
+// Founding 50's two questions appear from the programme's start
+// (foundingLive, lib/founding.ts), on the visitor's day -- UTC for a
+// visitor with no account, as the database is.
 export const metadata: Metadata = {
   title: "Become a beta tester · Sorrel",
   description:
@@ -14,10 +19,12 @@ export const metadata: Metadata = {
 const TAG =
   "inline-flex items-center rounded-full border border-hairline bg-surface px-3 py-1 text-sm text-ink-secondary";
 
-export default function BetaPage() {
+export default async function BetaPage() {
+  const live = foundingLive(await getToday());
   return (
     <div className="mx-auto w-full max-w-2xl">
       <BetaApplicationForm
+        foundingLive={live}
         intro={
           <header className="flex flex-col gap-5">
             <div>

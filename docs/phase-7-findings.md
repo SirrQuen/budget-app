@@ -3308,7 +3308,7 @@ Expected rls-isolation-test.sql after 84: 706 rows, 0 false, ALL PASS.
 That's 636, plus 9 section 1 rows and 12 section 3 rows for the three
 user tables, 14 function grants (2d), 7 in 2m (where-you-heard and the
 invite code, 5; the readable view, 2), 24 in 2q, and 4 coverage rows.
-docs/founding-50-test.sql: 52 checks.
+docs/founding-50-test.sql: 52 checks (58 with the gate, below).
 
 **Test runs, sorrel-dev (tztbebdzlezlhvsbylsf), 2026-12-01, after 84**
 (run by Matt; 84 re-applied in place for the 2026-12-09 programme start,
@@ -3320,3 +3320,26 @@ docs/founding-50-test.sql: 52 checks.
   failed (beta_applications_readable, recreated by 84, passes as
   operator-only).
 - The two-session concurrency test: not reported, so not recorded.
+
+**The gate (ruled 2026-12-01, later the same day): 84 and the app go to
+production ahead of the start; nothing of the programme exists before
+it.** One helper, `foundingLive(today)` = today >= PROGRAMME_START
+(lib/founding.ts), on the viewer's day: getToday()/useToday() (the
+user's zone; UTC for a visitor with no account, as `current_date` is for
+anon). Before it: no `user_activity_days` row (DayOpened doesn't ask,
+`recordDayOpenedAction` refuses, and `record_day_opened()` keeps
+nothing), no survey line, no Founding card or invite code on Your
+Sorrel, no hummingbird, no where-you-heard or invite-code question on
+/beta (the form, the action and `submit_beta_application()` all neither
+require nor keep them), and /privacy shows the policy in force before it
+(docs/legal/privacy-before-founding-50.md, main's policy before 84, word
+for word) -- the new one from that day, on the same helper. /privacy
+and /beta now render per request. What 84 writes at once: the
+invite-code backfill and new accounts' codes -- random, linked to
+nothing, shown to nobody before the start. 84 was edited in place (never
+on production); docs/84-dev-update.sql brings sorrel-dev to it.
+docs/founding-50-test.sql gains section 1b (the day before: nothing
+kept; on the day: kept), so it expects 58 checks;
+rls-isolation-test.sql pins the start to today before 2m, so its
+where-you-heard checks test the rule as it applies from the start (706
+rows, unchanged).

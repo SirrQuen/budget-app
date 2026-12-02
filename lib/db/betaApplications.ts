@@ -35,7 +35,9 @@ export async function submitBetaApplication(
     p_comfortable: application.comfortable,
     p_frequency: application.frequency,
     p_reason: application.reason,
-    p_heard_from: application.heard_from,
+    // Empty before the programme starts: the database stores none then
+    // and requires one from that day (migration 84).
+    p_heard_from: application.heard_from ?? "",
     // Kept as typed (normalised), never checked: empty is none (migration 84).
     p_invite_code: application.invite_code ?? "",
     p_consent: application.consent,

@@ -213,6 +213,7 @@ docs/tester-notes/README.md). Move a line out when it's sent.
 | In-app "what changed" surface | 2026-11-03 | At commercial launch | Findings, "Commercial launch, not beta" |
 | Forms require JavaScript | 2026-10-27 | After the beta | Findings, "Known limitation: forms require JavaScript" |
 | `record_login()` writes on render, and the streak rebuilt as days opened: one job. The activity record itself (`user_activity_days`, `record_day_opened()` from a client effect) is built by the Founding 50 branch (migration 84); the streak and the `record_login()` removal remain | 2026-10-10 | After the launch blockers | Findings, "`record_login()` writes on every page load", "Streak: redefined as days opened" and "Founding 50: what counts as a day" |
+| Once PROGRAMME_START has passed in every zone (the day after it): delete docs/legal/privacy-before-founding-50.md and `privacyPolicy()`'s switch (lib/legalDocuments.ts); /privacy can prerender again. `foundingLive()` itself can stay | 2026-12-01 | The day after PROGRAMME_START | Findings, "Founding 50: what counts as a day", the gate |
 | Founding 50 `/beta` header copy and `/beta/terms` | 2026-12-01 | After the [brackets] are filled and 2.2 and 2.5 have legal review | docs/Founding-Gardeners.md, sections 1-2 |
 
 ## Done, still named in conversation

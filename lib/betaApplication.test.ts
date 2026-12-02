@@ -4,17 +4,22 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   BETA_FIELD_ORDER,
+  FOUNDING_BETA_FIELDS,
   BETA_QUESTIONS,
   BETA_SECTIONS,
   EMPTY_BETA_ANSWERS,
   betaAnswersFromFormData,
   betaFirstName,
   betaSectionComplete,
+  betaSections,
   normaliseInviteCode,
   validateBetaApplication,
   type BetaAnswers,
   type BetaChoiceField,
 } from "./betaApplication";
+
+// From the Founding 50's start (foundingLive true): every question asked.
+const validateLive = (answers: BetaAnswers) => validateBetaApplication(answers, true);
 
 const COMPLETE: BetaAnswers = {
   full_name: "  Ann Lee ",
@@ -95,7 +100,7 @@ test("the form's sections cover every field exactly once", () => {
 // The rule
 // ---------------------------------------------------------------------
 test("a complete application passes, normalised", () => {
-  const result = validateBetaApplication(COMPLETE);
+  const result = validateLive(COMPLETE);
   assert.ok(result.ok);
   assert.equal(result.application.full_name, "Ann Lee");
   assert.equal(result.application.email, "ann.lee@example.com");
@@ -104,7 +109,7 @@ test("a complete application passes, normalised", () => {
 });
 
 test("an empty form names every field but the optional invite code", () => {
-  const result = validateBetaApplication(EMPTY_BETA_ANSWERS);
+  const result = validateLive(EMPTY_BETA_ANSWERS);
   assert.ok(!result.ok);
   assert.deepEqual(
     Object.keys(result.errors).sort(),
@@ -113,27 +118,27 @@ test("an empty form names every field but the optional invite code", () => {
 });
 
 test("where you heard is required", () => {
-  const result = validateBetaApplication({ ...COMPLETE, heard_from: "" });
+  const result = validateLive({ ...COMPLETE, heard_from: "" });
   assert.ok(!result.ok);
   assert.deepEqual(Object.keys(result.errors), ["heard_from"]);
 });
 
 test("a friend's code: kept normalised, never an error, only with 'A friend invited me'", () => {
-  const friend = validateBetaApplication({ ...COMPLETE, heard_from: "heard_friend", invite_code: " roselle-7kq2 " });
+  const friend = validateLive({ ...COMPLETE, heard_from: "heard_friend", invite_code: " roselle-7kq2 " });
   assert.ok(friend.ok);
   assert.equal(friend.application.invite_code, "ROSELLE-7KQ2");
 
   // Anything at all is accepted: the application never says whether a code exists.
-  const odd = validateBetaApplication({ ...COMPLETE, heard_from: "heard_friend", invite_code: "not a code!" });
+  const odd = validateLive({ ...COMPLETE, heard_from: "heard_friend", invite_code: "not a code!" });
   assert.ok(odd.ok);
   assert.equal(odd.application.invite_code, "NOTACODE!");
 
-  const blank = validateBetaApplication({ ...COMPLETE, heard_from: "heard_friend", invite_code: "   " });
+  const blank = validateLive({ ...COMPLETE, heard_from: "heard_friend", invite_code: "   " });
   assert.ok(blank.ok);
   assert.equal(blank.application.invite_code, null);
 
   // Typed, then the answer changed away from "a friend": not kept.
-  const other = validateBetaApplication({ ...COMPLETE, heard_from: "heard_search", invite_code: "ROSELLE-7KQ2" });
+  const other = validateLive({ ...COMPLETE, heard_from: "heard_search", invite_code: "ROSELLE-7KQ2" });
   assert.ok(other.ok);
   assert.equal(other.application.invite_code, null);
 });
@@ -145,32 +150,32 @@ test("normaliseInviteCode: spaces out, upper case, at most 40 characters", () =>
 });
 
 test("a code that isn't on the list is refused, as the database would", () => {
-  const result = validateBetaApplication({ ...COMPLETE, age_range: "age_12_17" });
+  const result = validateLive({ ...COMPLETE, age_range: "age_12_17" });
   assert.ok(!result.ok);
   assert.deepEqual(Object.keys(result.errors), ["age_range"]);
 
-  const many = validateBetaApplication({ ...COMPLETE, money_methods: ["method_paper", "crypto"] });
+  const many = validateLive({ ...COMPLETE, money_methods: ["method_paper", "crypto"] });
   assert.ok(!many.ok);
   assert.deepEqual(Object.keys(many.errors), ["money_methods"]);
 
   // A code from another question is still not on this one's list.
-  const crossed = validateBetaApplication({ ...COMPLETE, want: "challenge_debt" });
+  const crossed = validateLive({ ...COMPLETE, want: "challenge_debt" });
   assert.ok(!crossed.ok);
 });
 
 test("name: required, trimmed, at most 100 characters", () => {
-  assert.ok(!validateBetaApplication({ ...COMPLETE, full_name: "   " }).ok);
-  assert.ok(validateBetaApplication({ ...COMPLETE, full_name: "x".repeat(100) }).ok);
-  assert.ok(!validateBetaApplication({ ...COMPLETE, full_name: "x".repeat(101) }).ok);
+  assert.ok(!validateLive({ ...COMPLETE, full_name: "   " }).ok);
+  assert.ok(validateLive({ ...COMPLETE, full_name: "x".repeat(100) }).ok);
+  assert.ok(!validateLive({ ...COMPLETE, full_name: "x".repeat(101) }).ok);
 });
 
 test("email: the waitlist's rule", () => {
-  assert.ok(!validateBetaApplication({ ...COMPLETE, email: "ann@" }).ok);
-  assert.ok(!validateBetaApplication({ ...COMPLETE, email: "" }).ok);
+  assert.ok(!validateLive({ ...COMPLETE, email: "ann@" }).ok);
+  assert.ok(!validateLive({ ...COMPLETE, email: "" }).ok);
 });
 
 test("consent must be given", () => {
-  const result = validateBetaApplication({ ...COMPLETE, consent: false });
+  const result = validateLive({ ...COMPLETE, consent: false });
   assert.ok(!result.ok);
   assert.deepEqual(Object.keys(result.errors), ["consent"]);
 });
@@ -178,10 +183,10 @@ test("consent must be given", () => {
 test("a section is complete only when all its fields are answered", () => {
   const [about, budgeting] = BETA_SECTIONS;
   const partial = { ...EMPTY_BETA_ANSWERS, full_name: "Ann", email: "ann@example.com", age_range: "age_18_24" };
-  assert.equal(betaSectionComplete(about, partial), false);
-  assert.equal(betaSectionComplete(about, { ...partial, describes: "describes_other" }), true);
-  assert.equal(betaSectionComplete(budgeting, partial), false);
-  for (const section of BETA_SECTIONS) assert.equal(betaSectionComplete(section, COMPLETE), true);
+  assert.equal(betaSectionComplete(about, partial, true), false);
+  assert.equal(betaSectionComplete(about, { ...partial, describes: "describes_other" }, true), true);
+  assert.equal(betaSectionComplete(budgeting, partial, true), false);
+  for (const section of BETA_SECTIONS) assert.equal(betaSectionComplete(section, COMPLETE, true), true);
 });
 
 test("form data: only the form's fields are read, the honeypot isn't an answer", () => {
@@ -212,4 +217,39 @@ test("consent is only the box's own value", () => {
 test("the thank-you uses the first word of the name", () => {
   assert.equal(betaFirstName("  Ann   Marie Lee "), "Ann");
   assert.equal(betaFirstName("Cher"), "Cher");
+});
+
+// ---------------------------------------------------------------------
+// Before the Founding 50 starts (foundingLive false): /beta asks neither
+// where you heard nor a friend's code, and keeps neither if sent.
+// ---------------------------------------------------------------------
+test("before the programme starts, the form has no where-you-heard or invite-code question", () => {
+  const before = betaSections(false).flatMap((s) => s.fields);
+  for (const f of FOUNDING_BETA_FIELDS) assert.ok(!before.includes(f), f);
+  assert.deepEqual(
+    before,
+    BETA_FIELD_ORDER.filter((f) => f !== "heard_from" && f !== "invite_code"),
+  );
+  assert.equal(betaSections(false).length, BETA_SECTIONS.length, "the four sections stay");
+  // From the start, every question.
+  assert.deepEqual(betaSections(true), BETA_SECTIONS);
+});
+
+test("before the programme starts, where-you-heard isn't required and neither answer is kept", () => {
+  const blank = validateBetaApplication({ ...COMPLETE, heard_from: "", invite_code: "" }, false);
+  assert.ok(blank.ok);
+  assert.equal(blank.application.heard_from, null);
+  assert.equal(blank.application.invite_code, null);
+
+  const sent = validateBetaApplication({ ...COMPLETE, heard_from: "heard_friend", invite_code: "ROSELLE-7KQ2" }, false);
+  assert.ok(sent.ok);
+  assert.equal(sent.application.heard_from, null);
+  assert.equal(sent.application.invite_code, null);
+
+  const empty = validateBetaApplication(EMPTY_BETA_ANSWERS, false);
+  assert.ok(!empty.ok);
+  assert.ok(!("heard_from" in empty.errors) && !("invite_code" in empty.errors));
+  for (const section of betaSections(false)) {
+    assert.equal(betaSectionComplete(section, { ...COMPLETE, heard_from: "" }, false), true, section.title);
+  }
 });

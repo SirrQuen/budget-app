@@ -1,6 +1,8 @@
 "use server";
 
 import { recordDayOpened, submitBetaSurvey } from "@/lib/db/founding";
+import { getToday } from "@/lib/db/settings";
+import { foundingLive } from "@/lib/founding";
 import {
   surveyAnswersFromFormData,
   surveyThanks,
@@ -14,7 +16,10 @@ import {
 // render. The day is the database's current_date, the user's day inside a
 // request (migration 40), never one the browser sends: nobody can count a
 // day by naming it. Nothing is revalidated: nothing on screen reads it.
+// Before the programme starts it writes nothing (foundingLive); the
+// database refuses the same days on its own (record_day_opened()).
 export async function recordDayOpenedAction(): Promise<void> {
+  if (!foundingLive(await getToday())) return;
   await recordDayOpened();
 }
 
@@ -27,6 +32,9 @@ export type SurveyActionState =
 // 50 place (submit_beta_survey(), migration 84). The rule is enforced here
 // and again by the database; the form's own check is a convenience.
 export async function submitBetaSurveyAction(_prev: SurveyActionState, formData: FormData): Promise<SurveyActionState> {
+  if (!foundingLive(await getToday())) {
+    return { error: "The survey opens on day 21. It'll be here then." };
+  }
   const result = validateSurvey(surveyAnswersFromFormData(formData));
   if (!result.ok) return { errors: result.errors };
 
