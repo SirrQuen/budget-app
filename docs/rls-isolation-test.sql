@@ -2391,6 +2391,12 @@ begin
       ('public.report_time_zone(text)',                          'anon',          false),
       ('public.report_time_zone(text)',                          'authenticated', true),
       ('public.report_time_zone(text)',                          'service_role',  false),
+      -- Migration 88: the sender's still-true check and the requeue trigger.
+      ('public.billing_email_still_true(public.billing_emails,timestamptz)', 'anon',          false),
+      ('public.billing_email_still_true(public.billing_emails,timestamptz)', 'authenticated', false),
+      ('public.billing_email_still_true(public.billing_emails,timestamptz)', 'service_role',  false),
+      ('public.billing_emails_requeue()',                        'anon',          false),
+      ('public.billing_emails_requeue()',                        'authenticated', false),
       -- Deliberately anon: the pre-request hook runs on every request
       -- (migration 42) -- losing this takes the API down.
       ('public.apply_user_timezone()',                           'anon',          true),

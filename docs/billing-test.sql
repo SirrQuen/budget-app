@@ -35,10 +35,13 @@
 --      until the 7-day email was delivered 7 days earlier (a logged one
 --      doesn't count); deletion on the day through delete_user_data();
 --      none after resubscribing
---   7  Before launch the job does nothing
+--   7  Every email re-checks at send time that it is still true
+--      (migration 88): not sent, with the reason, when it isn't; never
+--      retried; owed again, it's queued afresh
+--   8  Before launch the job does nothing
 --
 -- The last row is the SUMMARY: ALL PASS only when every row is true and
--- all 60 checks are present (CLAUDE.md). No summary row is not a pass.
+-- all 74 checks are present (CLAUDE.md). No summary row is not a pass.
 -- =====================================================================
 
 begin;
@@ -375,7 +378,110 @@ $$;
 
 
 -- ---------------------------------------------------------------------
--- 7. Before launch the job does nothing
+-- 7. Every email re-checks at send time that it is still true
+-- ---------------------------------------------------------------------
+do $$
+declare
+  c   uuid := pg_temp.mk_user('rc-cancel', 0);
+  t1  uuid := pg_temp.mk_user('rc-trial', 0);
+  t2  uuid := pg_temp.mk_user('rc-trialcx', 0);
+  w1  uuid := pg_temp.mk_user('rc-window', 20);
+  w2  uuid := pg_temp.mk_user('rc-window2', 20);
+  r1  uuid := pg_temp.mk_user('rc-back', 0);
+  r2  uuid := pg_temp.mk_user('rc-lapsed', 0);
+  e   uuid := pg_temp.mk_user('rc-enrolled', 0);
+  v_window timestamptz := (select live_at from public.billing_launch where id)
+                          + make_interval(days => public.billing_launch_window_days());
+  v_trial  timestamptz := now() + interval '10 days';
+  v_first  bigint;
+begin
+  -- Cancel, undo: the cancel email is queued, then no longer true.
+  perform pg_temp.sync(c, 'sub_bt9', 'active', now());
+  perform pg_temp.sync(c, 'sub_bt9', 'active', now() + interval '1 second', true);
+  perform pg_temp.sync(c, 'sub_bt9', 'active', now() + interval '2 seconds', false);
+
+  -- Trial reminders: one still owed, one whose subscription is cancelling.
+  perform pg_temp.sync(t1, 'sub_bt10', 'trialing', now());
+  perform pg_temp.sync(t2, 'sub_bt11', 'trialing', now(), true);
+  update public.subscriptions set trial_end = v_trial where stripe_subscription_id in ('sub_bt10', 'sub_bt11');
+  insert into public.billing_emails (userid, kind, ref, payload)
+  select s.userid, 'trial_ending', s.stripe_subscription_id || ':' || extract(epoch from v_trial)::bigint,
+         jsonb_build_object('trial_end', v_trial, 'amount', 6.99, 'plan', 'monthly')
+    from public.subscriptions s where s.stripe_subscription_id in ('sub_bt10', 'sub_bt11');
+
+  -- Launch-window reminders: one account subscribes in the meantime.
+  insert into public.billing_emails (userid, kind, ref, payload)
+  select x, 'launch_window_14', v_window::date::text, jsonb_build_object('window_ends_at', v_window)
+    from unnest(array[w1, w2]) x;
+  perform pg_temp.sync(w1, 'sub_bt12', 'active', now());
+
+  -- Retention emails: one account resubscribes in the meantime.
+  perform pg_temp.sync(r1, 'sub_bt13', 'canceled', now(), false, now());
+  perform pg_temp.sync(r2, 'sub_bt14', 'canceled', now(), false, now());
+  insert into public.billing_emails (userid, kind, ref, payload)
+  select x, k, public.billing_deletion_day(x, now())::text,
+         jsonb_build_object('deletion_on', public.billing_deletion_day(x, now()), 'ended_at', now())
+    from (values (r1, 'retention_30'), (r2, 'retention_7')) v(x, k);
+  perform pg_temp.sync(r1, 'sub_bt15', 'active', now() + interval '1 second');
+
+  -- Enrolled, then cancelled at once: the acknowledgment still goes.
+  perform pg_temp.sync(e, 'sub_bt16', 'active', now());
+  perform pg_temp.sync(e, 'sub_bt16', 'active', now() + interval '1 second', true);
+
+  -- Operator alerts.
+  insert into public.billing_emails (userid, kind, ref, payload) values
+    (null, 'dispute', 'dp_bt1', '{"amount": 6.99, "total": 1}'),
+    (null, 'duplicate_subscription', 'sub_btdup', '{"subscription": "sub_btdup"}');
+
+  -- Everything else queued on the project is set aside first (the sender
+  -- takes 50 at a time).
+  update public.billing_emails set sent_at = now(), last_status = 'test: set aside'
+   where sent_at is null and not_sent_at is null
+     and (userid is null or userid <> all (array[c, t1, t2, w1, w2, r1, r2, e]))
+     and ref not in ('dp_bt1', 'sub_btdup');
+  perform public.billing_emails_run(now(), 'log', null, null);
+
+  select id into v_first from public.billing_emails where userid = c and kind = 'cancel_scheduled';
+  perform pg_temp.rec('7 cancel undone: not sent, with the reason', 'not sent: cancel undone',
+    (select last_status from public.billing_emails where id = v_first));
+  perform pg_temp.rec('7 trial reminder, still trialing: sent', 'logged',
+    (select last_status from public.billing_emails where userid = t1 and kind = 'trial_ending'));
+  perform pg_temp.rec('7 trial reminder, cancelling since: not sent', 'not sent: cancelling: no first payment',
+    (select last_status from public.billing_emails where userid = t2 and kind = 'trial_ending'));
+  perform pg_temp.rec('7 launch-window reminder, subscribed since: not sent',
+    'not sent: no longer in the launch window (subscribed)',
+    (select last_status from public.billing_emails where userid = w1 and kind = 'launch_window_14'));
+  perform pg_temp.rec('7 launch-window reminder, still in the window: sent', 'logged',
+    (select last_status from public.billing_emails where userid = w2 and kind = 'launch_window_14'));
+  perform pg_temp.rec('7 retention email, resubscribed since: not sent', 'not sent: access is back (subscribed)',
+    (select last_status from public.billing_emails where userid = r1 and kind = 'retention_30'));
+  perform pg_temp.rec('7 retention email, still ended: sent', 'logged',
+    (select last_status from public.billing_emails where userid = r2 and kind = 'retention_7'));
+  perform pg_temp.rec('7 enrolled, cancelled since: still sent (the acknowledgment)', 'logged',
+    (select last_status from public.billing_emails where userid = e and kind = 'enrolled'));
+  perform pg_temp.rec('7 dispute alert: sent', 'logged',
+    (select last_status from public.billing_emails where userid is null and ref = 'dp_bt1'));
+  perform pg_temp.rec('7 duplicate-subscription alert: sent', 'logged',
+    (select last_status from public.billing_emails where userid is null and ref = 'sub_btdup'));
+
+  -- Cancel again for the same date: owed again, so queued afresh.
+  perform pg_temp.sync(c, 'sub_bt9', 'active', now() + interval '3 seconds', true);
+  perform public.billing_emails_run(now() + interval '5 minutes', 'log', null, null);
+  perform pg_temp.rec('7 cancelled again: a fresh email, sent', 'logged',
+    (select last_status from public.billing_emails where userid = c and kind = 'cancel_scheduled' and id <> v_first));
+  perform pg_temp.rec('7 ... the not-sent one is kept as the record', 'true',
+    (select (ref like '%#not-sent-' || id)::text from public.billing_emails where id = v_first));
+  perform pg_temp.rec('7 a not-sent email is never retried', '0 not sent: cancel undone',
+    (select attempts || ' ' || last_status from public.billing_emails where id = v_first));
+  perform pg_temp.rec('7 nothing is sent twice: one sent cancel email', '1',
+    (select count(*)::text from public.billing_emails
+      where userid = c and kind = 'cancel_scheduled' and sent_at is not null));
+end
+$$;
+
+
+-- ---------------------------------------------------------------------
+-- 8. Before launch the job does nothing
 -- ---------------------------------------------------------------------
 do $$
 declare
@@ -384,8 +490,8 @@ declare
 begin
   update public.billing_launch set live_at = null where id;
   select * into r from public.billing_daily_run(now() + interval '2 years');
-  perform pg_temp.rec('7 live_at null: nothing queued, nothing deleted', '0 0', r.enqueued || ' ' || r.deleted);
-  perform pg_temp.rec('7 ... and the account is there', 'true', pg_temp.has_profile(u));
+  perform pg_temp.rec('8 live_at null: nothing queued, nothing deleted', '0 0', r.enqueued || ' ' || r.deleted);
+  perform pg_temp.rec('8 ... and the account is there', 'true', pg_temp.has_profile(u));
 end
 $$;
 
@@ -397,10 +503,10 @@ with tally as (
 select check_ as check, expected, actual, pass
   from (select seq, check_, expected, actual, pass from bill_results
         union all
-        select 2147483647, 'SUMMARY', 'ALL PASS (60 checks, 0 false)',
+        select 2147483647, 'SUMMARY', 'ALL PASS (74 checks, 0 false)',
                t.total || ' rows, ' || t.failed || ' false -- '
-                 || case when t.failed = 0 and t.total = 60 then 'ALL PASS' else 'NOT PASSED' end,
-               t.failed = 0 and t.total = 60
+                 || case when t.failed = 0 and t.total = 74 then 'ALL PASS' else 'NOT PASSED' end,
+               t.failed = 0 and t.total = 74
           from tally t) x
  order by seq;
 

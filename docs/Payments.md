@@ -243,6 +243,14 @@ Reached from **Settings → Billing** and from a calm dashboard line once billin
 
 The 14-day and 7-day reminders together fall inside the 7–21 day window that covers [Visa's trial rules](https://support.stripe.com/questions/2020-visa-trial-subscription-requirement-changes-faq) and [California's notice rule](https://www.cooley.com/news/insight/2025/2025-06-04-california-automatic-renewal-law-amendments-take-effect-on-july-1-2025). The lawyer should confirm. Sorrel's emails are sent by a daily scheduled job (pg_cron, as the signup alerts already are), never from a page render. Each email is recorded once so it can't repeat.
 
+**An email is sent only while what it says is still true** (ruled 2026-12-06, migration 88). At send time each queued email is re-checked against the rows as they are, by `billing_email_still_true()`. If it no longer holds, the row is marked not sent with the reason and never retried. If it becomes owed again, a fresh row is queued.
+- **Cancel email:** still cancelling, on that date.
+- **Trial reminder:** still trialing, not cancelling, with the same date, amount and plan.
+- **Launch-window reminder:** still in the window, which still ends then.
+- **Retention emails:** access is still ended, and the deletion day is still that day.
+- **Enrollment email and operator alerts:** always sent. The enrollment email acknowledges what was agreed, and the alerts report events. The enrollment email is awaiting Matt's ruling.
+- **Any other kind is never sent until it has a check.** Build B's discount-ending and referral emails get theirs (discount still active; reward still applied) in the same change that adds them.
+
 ---
 
 ## 6 · How Sorrel learns what happened
