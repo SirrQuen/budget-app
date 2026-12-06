@@ -74,34 +74,24 @@ export const getToday = cache(async (): Promise<string> => {
   return todayInZone(await getTimeZone());
 });
 
-// Called by components/TimezoneSync whenever the browser's zone differs
-// from the stored one -- first load after signup, or after travel.
+// Called by components/TodayProvider and components/BillingTimeZone
+// whenever the browser's zone differs from the stored one -- first load
+// after signup, or after travel. Through report_time_zone() (migration
+// 86): the one write an account without billing access may make, since
+// every billing date it is shown and agrees to is its own day.
 export async function updateTimeZone(timeZone: string): Promise<DbResult<string>> {
   if (!isValidTimeZone(timeZone) || timeZone.length > 64) {
     return { data: null, error: "That timezone isn't one we recognise." };
   }
 
   const supabase = await createClient();
-
-  const session = sessionUserId(await supabase.auth.getClaims(), "settings");
-  if (session.userid === null) {
-    return { data: null, error: session.error };
-  }
-  const { userid } = session;
-
-  // Filter for PostgREST's benefit (error 21000), not security -- see updateTheme.
-  const { data, error } = await supabase
-    .from("settings")
-    .update({ timezone: timeZone, updated_at: new Date().toISOString() })
-    .eq("userid", userid)
-    .select("timezone")
-    .single();
+  const { data, error } = await supabase.rpc("report_time_zone", { p_time_zone: timeZone });
 
   if (error) {
     return { data: null, error: describeWriteError(error, "settings") };
   }
 
-  return { data: data.timezone ?? timeZone, error: null };
+  return { data: data ?? timeZone, error: null };
 }
 
 export async function updateSafeToSpendWindowPref(

@@ -681,7 +681,11 @@ check anything taken from it against the migrations. The contract:
     function). A new user-data table gets both, in the same migration.
     Reads of their own rows stay open (the export). The proxy sends the
     account to `/billing/ended`; never put the check in
-    `apply_user_timezone()`.
+    `apply_user_timezone()`. ONE write is allowed without access:
+    `report_time_zone()` (migration 86), the caller's
+    `settings.timezone` only, because every billing date shown or agreed
+    to is the user's day. The billing pages show nothing until it's
+    stored (`components/BillingTimeZone.tsx`). Never widen it.
   - **The launch switch** is `billing_launch.live_at`, per project, set
     by Matt with SQL; null = beta, everyone free, nothing reaches Stripe.
   - **The webhook is the only writer**, `app/api/stripe/webhook/route.ts`,

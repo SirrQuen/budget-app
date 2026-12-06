@@ -65,7 +65,8 @@
 --                 operator-only; service_role holds no privilege on any
 --                 billing table (only billing_* EXECUTE); an ended account
 --                 can't write through PostgREST or a definer function but
---                 still reads its own rows; billing_status() and
+--                 still reads its own rows and reports its time zone
+--                 (report_time_zone(), migration 86); billing_status() and
 --                 record_checkout_consent() as B touch only B's rows.
 --                 docs/billing-test.sql covers the behaviour.
 --   2q Founding 50 (migration 84): founding_places is operator-only;
@@ -1985,6 +1986,28 @@ begin
     'rejected 42501 no_access', coalesce(v_try.state || ': ' || v_try.msg, 'ACCEPTED'),
     v_try.state = '42501' and v_try.msg like 'no_access%');
 
+  -- The one write allowed without access (migration 86): the zone, on
+  -- B's own settings row only; any other settings write is still refused.
+  select timezone into v_txt from public.settings where userid = b;
+  select * into v_try from pg_temp.try_as(b, 'select public.report_time_zone(''Pacific/Auckland'')');
+  perform pg_temp.rec('2r billing', 'report_time_zone()', 'ended B reports a zone',
+    'no error; B''s zone stored, A''s untouched',
+    coalesce(v_try.state || ': ' || v_try.msg, 'no error') || '; B '
+      || coalesce((select timezone from public.settings where userid = b), 'null'),
+    v_try.state is null
+    and (select timezone from public.settings where userid = b) = 'Pacific/Auckland'
+    and (select timezone from public.settings where userid = a) is distinct from 'Pacific/Auckland');
+  select * into v_try from pg_temp.try_as(b, 'select public.report_time_zone(''Not/AZone'')');
+  perform pg_temp.rec('2r billing', 'report_time_zone()', 'a zone Postgres doesn''t know',
+    'rejected 22023', coalesce(v_try.state || ': ' || v_try.msg, 'ACCEPTED'), v_try.state = '22023');
+  select * into v_try from pg_temp.try_as(b, format(
+    'update public.settings set timezone = ''Europe/London'' where userid = %L', b));
+  perform pg_temp.rec('2r billing', 'settings', 'ended B UPDATEs settings directly',
+    '0 rows or 42501; zone unchanged', coalesce(v_try.n::text || ' rows', v_try.state || ': ' || v_try.msg),
+    (v_try.n = 0 or v_try.state = '42501')
+    and (select timezone from public.settings where userid = b) = 'Pacific/Auckland');
+  update public.settings set timezone = v_txt where userid = b;
+
   -- Reads stay open: the same rows the export gives them.
   v_n := pg_temp.count_as(b, format('select count(*) from public.transactions where userid = %L', b));
   perform pg_temp.rec('2r billing', 'transactions', 'ended B reads own rows', '> 0', v_n::text, v_n > 0);
@@ -2364,6 +2387,10 @@ begin
       ('public.send_billing_emails(timestamptz)',                'service_role',  false),
       ('public.refuse_write_without_access()',                   'anon',          false),
       ('public.refuse_write_without_access()',                   'authenticated', false),
+      -- Migration 86: the zone report, signed in only.
+      ('public.report_time_zone(text)',                          'anon',          false),
+      ('public.report_time_zone(text)',                          'authenticated', true),
+      ('public.report_time_zone(text)',                          'service_role',  false),
       -- Deliberately anon: the pre-request hook runs on every request
       -- (migration 42) -- losing this takes the API down.
       ('public.apply_user_timezone()',                           'anon',          true),

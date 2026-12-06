@@ -27,7 +27,8 @@
 --      reported, an unknown user
 --   3  Cancel at period end, and undo: access throughout, one email
 --   4  An ended account: no write through PostgREST or a definer
---      function; reads and delete_own_account() still work
+--      function; reads, its time zone (migration 86) and
+--      delete_own_account() still work
 --   5  Launch-window reminders at 14 and 3 days, once each
 --   6  The 12-month job: emails at 30 and 7 days, once each; no deletion
 --      until the 7-day email was delivered 7 days earlier (a logged one
@@ -36,7 +37,7 @@
 --   7  Before launch the job does nothing
 --
 -- The last row is the SUMMARY: ALL PASS only when every row is true and
--- all 55 checks are present (CLAUDE.md). No summary row is not a pass.
+-- all 58 checks are present (CLAUDE.md). No summary row is not a pass.
 -- =====================================================================
 
 begin;
@@ -264,6 +265,14 @@ begin
     pg_temp.try_as(u, 'select public.record_day_opened()'));
   perform pg_temp.rec('4 reads its own rows (the export)', '1',
     pg_temp.ask_as(u, format('select count(*)::text from public.accounts where id = %L', v_acct)));
+  perform pg_temp.rec('4 reports its time zone (migration 86)', 'ok',
+    pg_temp.try_as(u, 'select public.report_time_zone(''America/New_York'')'));
+  perform pg_temp.rec('4 ... stored on its own settings', 'America/New_York',
+    (select timezone from public.settings where userid = u));
+  -- Any other settings write: refused or 0 rows; the row is what matters.
+  perform pg_temp.try_as(u, format('update public.settings set currency = ''XXX'' where userid = %L', u));
+  perform pg_temp.rec('4 ... but no other settings write', 'USD',
+    (select currency from public.settings where userid = u));
   perform pg_temp.rec('4 records a checkout consent (resubscribing)', 'ok',
     pg_temp.try_as(u, 'select public.record_checkout_consent(''cs_test_bt'', ''monthly'', ''v'', ''I agree'', ''{}''::jsonb)'));
   perform pg_temp.rec('4 delete_own_account() works without access', 'ok',
@@ -383,10 +392,10 @@ with tally as (
 select check_ as check, expected, actual, pass
   from (select seq, check_, expected, actual, pass from bill_results
         union all
-        select 2147483647, 'SUMMARY', 'ALL PASS (55 checks, 0 false)',
+        select 2147483647, 'SUMMARY', 'ALL PASS (58 checks, 0 false)',
                t.total || ' rows, ' || t.failed || ' false -- '
-                 || case when t.failed = 0 and t.total = 55 then 'ALL PASS' else 'NOT PASSED' end,
-               t.failed = 0 and t.total = 55
+                 || case when t.failed = 0 and t.total = 58 then 'ALL PASS' else 'NOT PASSED' end,
+               t.failed = 0 and t.total = 58
           from tally t) x
  order by seq;
 

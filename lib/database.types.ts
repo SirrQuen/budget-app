@@ -30,6 +30,7 @@ export type Database = {
           updated_at: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           account_icon?: string | null
           account_name: string
@@ -75,6 +76,7 @@ export type Database = {
           date: string
           label: string
         }
+        ComputedFields: never
         Insert: {
           date: string
           label: string
@@ -106,6 +108,7 @@ export type Database = {
           updated_at: string
           want: string
         }
+        ComputedFields: never
         Insert: {
           age_range: string
           availability: string
@@ -160,6 +163,7 @@ export type Database = {
           userid: string
           would_pay: string
         }
+        ComputedFields: never
         Insert: {
           confusing?: string | null
           days_opened: number
@@ -198,17 +202,18 @@ export type Database = {
           consented_at: string
           id: string
           plan: string
-          shown: Json
+          shown: NonNullable<Json>
           userid: string
           wording: string
           wording_version: string
         }
+        ComputedFields: never
         Insert: {
           checkout_session_id: string
           consented_at?: string
           id?: string
           plan: string
-          shown: Json
+          shown: NonNullable<Json>
           userid: string
           wording: string
           wording_version: string
@@ -218,7 +223,7 @@ export type Database = {
           consented_at?: string
           id?: string
           plan?: string
-          shown?: Json
+          shown?: NonNullable<Json>
           userid?: string
           wording?: string
           wording_version?: string
@@ -239,6 +244,7 @@ export type Database = {
           stripe_customer_id: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           stripe_customer_id: string
@@ -267,7 +273,7 @@ export type Database = {
           id: number
           kind: string
           last_status: string
-          payload: Json
+          payload: NonNullable<Json>
           pending_request_id: number | null
           pending_sent_at: string | null
           ref: string
@@ -275,14 +281,15 @@ export type Database = {
           subject: string | null
           userid: string | null
         }
+        ComputedFields: never
         Insert: {
           attempts?: number
           body?: string | null
           created_at?: string
-          id?: number
+          id?: never
           kind: string
           last_status?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           pending_request_id?: number | null
           pending_sent_at?: string | null
           ref: string
@@ -294,10 +301,10 @@ export type Database = {
           attempts?: number
           body?: string | null
           created_at?: string
-          id?: number
+          id?: never
           kind?: string
           last_status?: string
-          payload?: Json
+          payload?: NonNullable<Json>
           pending_request_id?: number | null
           pending_sent_at?: string | null
           ref?: string
@@ -321,6 +328,7 @@ export type Database = {
           live_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           live_at?: string | null
@@ -343,6 +351,7 @@ export type Database = {
           not_budgeted: boolean
           userid: string
         }
+        ComputedFields: never
         Insert: {
           budget_amount?: number
           budget_month: string
@@ -398,6 +407,7 @@ export type Database = {
           role: string | null
           userid: string
         }
+        ComputedFields: never
         Insert: {
           category_name: string
           category_type?: string
@@ -447,6 +457,7 @@ export type Database = {
           sort_order: number
           userid: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -477,6 +488,7 @@ export type Database = {
           place: number
           userid: string
         }
+        ComputedFields: never
         Insert: {
           earned_at?: string
           place: number
@@ -502,6 +514,7 @@ export type Database = {
           id: boolean
           next_place: number
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           next_place?: number
@@ -523,6 +536,7 @@ export type Database = {
           transactionid: string | null
           userid: string
         }
+        ComputedFields: never
         Insert: {
           amount?: number
           created_at?: string
@@ -629,6 +643,7 @@ export type Database = {
           updated_at: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           accountid?: string | null
           completed_at?: string | null
@@ -729,6 +744,7 @@ export type Database = {
           transfer_group_id: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -801,6 +817,7 @@ export type Database = {
           row_count: number
           userid: string
         }
+        ComputedFields: never
         Insert: {
           accountid: string
           created_at?: string
@@ -853,6 +870,7 @@ export type Database = {
           ticker: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           accountid: string
           asset_type?: string
@@ -910,6 +928,7 @@ export type Database = {
           title: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -953,6 +972,7 @@ export type Database = {
           updated_at: string
           username: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           first_name: string
@@ -1007,6 +1027,7 @@ export type Database = {
           to_accountid: string | null
           userid: string
         }
+        ComputedFields: never
         Insert: {
           accountid: string
           amount: number
@@ -1169,6 +1190,7 @@ export type Database = {
           transactionid: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           advanced_to_run_date?: string | null
           answer: string
@@ -1265,6 +1287,7 @@ export type Database = {
           userid: string
           week_start: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           currency?: string
@@ -1317,6 +1340,7 @@ export type Database = {
           kind: string
           subject: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -1344,6 +1368,7 @@ export type Database = {
           pending_through: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           kind: string
           last_checked_at: string
@@ -1375,6 +1400,7 @@ export type Database = {
           received_at: string
           type: string
         }
+        ComputedFields: never
         Insert: {
           created: string
           id: string
@@ -1415,6 +1441,7 @@ export type Database = {
           updated_at: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           amount: number
           cancel_at?: string | null
@@ -1490,7 +1517,9 @@ export type Database = {
           transfer_group_id: string | null
           updated_at: string
           userid: string
+          counts_toward_balance: boolean | null
         }
+        ComputedFields: "counts_toward_balance"
         Insert: {
           accountid: string
           amount?: number
@@ -1664,6 +1693,7 @@ export type Database = {
           transfer_group_id: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_transactionid?: string | null
@@ -1772,6 +1802,7 @@ export type Database = {
           day: string
           userid: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           day: string
@@ -1797,6 +1828,7 @@ export type Database = {
           created_at: string
           email: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -1830,6 +1862,7 @@ export type Database = {
           wants_help_with: string | null
           why_join: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_account_balances: {
@@ -1848,6 +1881,7 @@ export type Database = {
           transaction_count: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "accounts_userid_fkey"
@@ -1878,6 +1912,7 @@ export type Database = {
           transaction_count: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "budgets_userid_fkey"
@@ -1908,6 +1943,7 @@ export type Database = {
           started_at: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "goals_accountid_fkey"
@@ -1942,6 +1978,7 @@ export type Database = {
           transaction_type: string | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "goals_userid_fkey"
@@ -1960,6 +1997,7 @@ export type Database = {
           lifetime_transaction_count: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "categories_userid_fkey"
@@ -1987,6 +2025,7 @@ export type Database = {
           transaction_count: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "transactions_userid_fkey"
@@ -2007,6 +2046,7 @@ export type Database = {
           transaction_count: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "transactions_userid_fkey"
@@ -2036,14 +2076,8 @@ export type Database = {
           transfer_group_id: string | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
-          {
-            foreignKeyName: "transactions_accountid_fkey"
-            columns: ["userid", "to_accountid"]
-            isOneToOne: false
-            referencedRelation: "accounts"
-            referencedColumns: ["userid", "id"]
-          },
           {
             foreignKeyName: "transactions_accountid_fkey"
             columns: ["userid", "accountid"]
@@ -2054,13 +2088,20 @@ export type Database = {
           {
             foreignKeyName: "transactions_accountid_fkey"
             columns: ["userid", "to_accountid"]
+            isOneToOne: false
+            referencedRelation: "accounts"
+            referencedColumns: ["userid", "id"]
+          },
+          {
+            foreignKeyName: "transactions_accountid_fkey"
+            columns: ["userid", "accountid"]
             isOneToOne: false
             referencedRelation: "v_account_balances"
             referencedColumns: ["userid", "account_id"]
           },
           {
             foreignKeyName: "transactions_accountid_fkey"
-            columns: ["userid", "accountid"]
+            columns: ["userid", "to_accountid"]
             isOneToOne: false
             referencedRelation: "v_account_balances"
             referencedColumns: ["userid", "account_id"]
@@ -2083,6 +2124,7 @@ export type Database = {
           remaining_to_target: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "goals_userid_fkey"
@@ -2103,6 +2145,7 @@ export type Database = {
           transaction_id: string | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_goal_monthly_holds: {
@@ -2115,6 +2158,7 @@ export type Database = {
           still_to_set_aside: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "goals_userid_fkey"
@@ -2152,6 +2196,7 @@ export type Database = {
           tracking_method: string | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "goals_accountid_fkey"
@@ -2191,6 +2236,7 @@ export type Database = {
           total_target: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "goals_userid_fkey"
@@ -2210,6 +2256,7 @@ export type Database = {
           table_name: string | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
       v_investment_holdings: {
@@ -2230,6 +2277,7 @@ export type Database = {
           unrealized_pct: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "investments_accountid_fkey"
@@ -2265,6 +2313,7 @@ export type Database = {
           savings_rate_pct: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "transactions_userid_fkey"
@@ -2283,6 +2332,7 @@ export type Database = {
           total_liabilities: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "accounts_userid_fkey"
@@ -2306,6 +2356,7 @@ export type Database = {
           total_unrealized_gain_loss: number | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "investments_accountid_fkey"
@@ -2341,6 +2392,7 @@ export type Database = {
           recurring_id: string | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "recurring_transactions_userid_fkey"
@@ -2359,6 +2411,7 @@ export type Database = {
           recurring_id: string | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "recurring_transactions_userid_fkey"
@@ -2412,6 +2465,7 @@ export type Database = {
           to_accountid: string | null
           userid: string | null
         }
+        ComputedFields: never
         Relationships: [
           {
             foreignKeyName: "recurring_transactions_accountid_fkey"
@@ -2471,7 +2525,7 @@ export type Database = {
         Returns: number
       }
       account_last_logged: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           account_id: string
           last_logged_on: string
@@ -2499,7 +2553,10 @@ export type Database = {
         }
         Returns: boolean
       }
-      apply_user_timezone: { Args: never; Returns: undefined }
+      apply_user_timezone: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       balance_anchor_preview: {
         Args: {
           p_accountid: string
@@ -2513,41 +2570,6 @@ export type Database = {
           anchor_set_at: string
           counts_by_date: boolean
         }[]
-      }
-      budget_pct_used: {
-        Args: { p_budget: number; p_spend: number }
-        Returns: number
-      }
-      budget_progress_for_month: {
-        Args: { p_month: string }
-        Returns: {
-          actual_spend: number
-          budget_amount: number
-          budget_id: string
-          budget_month: string
-          carried_from: string
-          category_color: string
-          category_icon: string
-          category_id: string
-          category_name: string
-          group_id: string
-          group_name: string
-          is_over_budget: boolean
-          pct_used: number
-          remaining: number
-          status: string
-          status_rank: number
-          transaction_count: number
-          userid: string
-        }[]
-      }
-      budget_status: {
-        Args: { p_budget: number; p_spend: number }
-        Returns: string
-      }
-      budget_status_rank: {
-        Args: { p_budget: number; p_spend: number }
-        Returns: number
       }
       billing_access_ended_at: {
         Args: { p_now: string; p_userid: string }
@@ -2612,13 +2634,16 @@ export type Database = {
         }
         Returns: string
       }
-      billing_launch_window_days: { Args: never; Returns: number }
+      billing_launch_window_days: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       billing_link_customer: {
         Args: { p_customer_id: string; p_userid: string }
         Returns: string
       }
       billing_status: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           amount: number
           cancel_at: string
@@ -2654,6 +2679,41 @@ export type Database = {
           p_userid: string
         }
         Returns: string
+      }
+      budget_pct_used: {
+        Args: { p_budget: number; p_spend: number }
+        Returns: number
+      }
+      budget_progress_for_month: {
+        Args: { p_month: string }
+        Returns: {
+          actual_spend: number
+          budget_amount: number
+          budget_id: string
+          budget_month: string
+          carried_from: string
+          category_color: string
+          category_icon: string
+          category_id: string
+          category_name: string
+          group_id: string
+          group_name: string
+          is_over_budget: boolean
+          pct_used: number
+          remaining: number
+          status: string
+          status_rank: number
+          transaction_count: number
+          userid: string
+        }[]
+      }
+      budget_status: {
+        Args: { p_budget: number; p_spend: number }
+        Returns: string
+      }
+      budget_status_rank: {
+        Args: { p_budget: number; p_spend: number }
+        Returns: number
       }
       card_goal_line_transactions: {
         Args: { p_goal_id: string; p_line: string }
@@ -2725,10 +2785,18 @@ export type Database = {
         Returns: boolean
       }
       counts_toward_balance: {
-        Args: { t: Database["public"]["Tables"]["transactions"]["Row"] }
+        Args: {
+          t: Omit<
+            Database["public"]["Tables"]["transactions"]["Row"],
+            Database["public"]["Tables"]["transactions"]["ComputedFields"]
+          >
+        }
         Returns: boolean
       }
-      delete_own_account: { Args: never; Returns: undefined }
+      delete_own_account: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       delete_user_data: { Args: { p_userid: string }; Returns: undefined }
       email_for_username: { Args: { p_username: string }; Returns: string }
       estimate_expense_amount: {
@@ -2751,9 +2819,12 @@ export type Database = {
         Args: { p_start: string; p_userid: string }
         Returns: number
       }
-      founding_programme_start: { Args: never; Returns: string }
+      founding_programme_start: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       founding_status: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           days_opened: number
           earned_at: string
@@ -2772,7 +2843,7 @@ export type Database = {
         Returns: string
       }
       goal_pace: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           bloom_month: string
           follows_card: boolean
@@ -2786,11 +2857,11 @@ export type Database = {
           target_month: string
         }[]
       }
+      has_access: { Args: Record<PropertyKey, never>; Returns: boolean }
       has_three_supplied_amounts: {
         Args: { p_recurring_id: string; p_type: string }
         Returns: boolean
       }
-      has_access: { Args: never; Returns: boolean }
       import_preview: {
         Args: { p_accountid: string; p_dates: string[] }
         Returns: {
@@ -2838,7 +2909,7 @@ export type Database = {
         Returns: boolean
       }
       list_imports: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           account_name: string
           accountid: string
@@ -2871,7 +2942,7 @@ export type Database = {
           month_start: string
         }[]
       }
-      new_invite_code: { Args: never; Returns: string }
+      new_invite_code: { Args: Record<PropertyKey, never>; Returns: string }
       record_checkout_consent: {
         Args: {
           p_checkout_session_id: string
@@ -2882,7 +2953,10 @@ export type Database = {
         }
         Returns: undefined
       }
-      record_day_opened: { Args: never; Returns: undefined }
+      record_day_opened: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
       record_different_bill: {
         Args: {
           p_occurrence_due_date: string
@@ -2892,7 +2966,7 @@ export type Database = {
         Returns: undefined
       }
       record_login: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           first_name: string
           last_name: string
@@ -2917,6 +2991,7 @@ export type Database = {
         Args: { p_contribution_id: string; p_transaction_id: string }
         Returns: undefined
       }
+      report_time_zone: { Args: { p_time_zone: string }; Returns: string }
       resolve_recurring_due_date: {
         Args: { anchor: string; offset_days: number; rule: string }
         Returns: string
@@ -2997,7 +3072,10 @@ export type Database = {
         }
         Returns: undefined
       }
-      spendable_cash_balance: { Args: never; Returns: number }
+      spendable_cash_balance: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       submit_beta_application: {
         Args: {
           p_age_range: string
@@ -3029,7 +3107,10 @@ export type Database = {
         }
         Returns: string
       }
-      suggested_safe_to_spend_cushion: { Args: never; Returns: number }
+      suggested_safe_to_spend_cushion: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
       sync_card_goal_completion: {
         Args: { p_goal_id: string; p_reassess: boolean; p_touched: string[] }
         Returns: undefined
@@ -3039,7 +3120,10 @@ export type Database = {
           p_accountid?: string
           p_amount?: number
           p_date?: string
-          p_tx: Database["public"]["Tables"]["transactions"]["Row"]
+          p_tx: Omit<
+            Database["public"]["Tables"]["transactions"]["Row"],
+            Database["public"]["Tables"]["transactions"]["ComputedFields"]
+          >
           p_type?: string
         }
         Returns: string
