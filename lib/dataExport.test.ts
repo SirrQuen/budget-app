@@ -58,6 +58,7 @@ function person(tag: string): Database {
     }
     db[spec.table] = [{ ...row, id: id(spec.table) }];
   }
+  Object.assign(db.investments[0], { accountid: id("accounts"), shares: "12.500000" });
   Object.assign(db.categories[0], { groupid: id("category_groups"), category_name: id("Rent") });
   Object.assign(db.budgets[0], { categoryid: id("categories") });
   Object.assign(db.goals[0], { accountid: id("accounts"), goal_name: id("Japan") });
@@ -168,7 +169,7 @@ beforeEach(() => {
 const decode = (bytes: Uint8Array) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 
 async function download(): Promise<{ response: Response; files: Record<string, string> }> {
-  const response = await dataZipResponse();
+  const response = await dataZipResponse(`${signedIn}-email@example.test`);
   assert.ok(response, "the export succeeded");
   const entries = unzipSync(new Uint8Array(await response.arrayBuffer()));
   return { response, files: Object.fromEntries(Object.entries(entries).map(([n, b]) => [n, decode(b)])) };
@@ -177,6 +178,9 @@ async function download(): Promise<{ response: Response; files: Record<string, s
 const lines = (csv: string) => csv.slice(1).split("\r\n").slice(0, -1);
 
 const HEADERS: Record<string, string> = {
+  "profile.csv":
+    "email,first_name,last_name,preferred_name,username,phone,invite_code,subscription_plan,subscription_status,lastlogin,created_at,updated_at",
+  "investments.csv": "id,account_id,account,ticker,asset_type,shares,average_cost,current_price,created_at",
   "transactions.csv": EXPORT_COLUMNS.join(","),
   "accounts.csv":
     "id,account_name,account_type,institution,opening_balance,opening_date,opening_set_at,is_active,color,account_icon,created_at,updated_at",
@@ -221,6 +225,9 @@ test("names sit beside ids, money is the exact text, and typed text is formula-g
   assert.ok(row("goal_contributions.csv").includes("alice-goals,alice-Japan,"));
   assert.ok(row("recurring_schedules.csv").includes("alice-accounts,alice-Checking,,,alice-categories,alice-Rent,,,1850.00,"));
   assert.ok(row("settings.csv").includes("alice-one;alice-two"));
+  assert.ok(row("profile.csv").startsWith("alice-email@example.test,alice-profiles.first_name,"));
+  assert.ok(row("investments.csv").includes("alice-accounts,alice-Checking,"));
+  assert.ok(row("investments.csv").includes(",12.500000,1850.00,1850.00,"));
   assert.ok(!files["recurring_schedules.csv"].includes("2099-01-01"), "the schedule's cursor isn't exported");
 });
 
@@ -267,7 +274,7 @@ test("a failed read makes no ZIP at all", async (t) => {
   t.mock.method(console, "error", () => {});
   for (const table of TABLES) {
     failing = table;
-    assert.equal(await dataZipResponse(), null, table);
+    assert.equal(await dataZipResponse("alice-email@example.test"), null, table);
   }
 });
 
@@ -286,7 +293,7 @@ function schemaTables(): Map<string, string[]> {
   return tables;
 }
 
-// Not in the download (ruling 7 names what is). A new table fails the test
+// Not in the download (ruling 7 names what is, plus the profile and investments). A new table fails the test
 // below until it's exported or added here.
 const NOT_EXPORTED = [
   "bank_holidays",
@@ -296,9 +303,7 @@ const NOT_EXPORTED = [
   "founding_places",
   "import_pairings",
   "imports",
-  "investments",
   "notifications",
-  "profiles",
   "same_bill_answers",
   "signup_alert_log",
   "signup_alerts",

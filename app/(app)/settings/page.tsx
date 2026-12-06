@@ -171,9 +171,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           Your data
         </h2>
         <p className="mt-1 max-w-prose text-sm text-ink-secondary">
-          Download my data gives you a ZIP of CSV files: transactions, accounts and their balance
-          dates, categories, budgets, goals, recurring schedules and settings, with a short note on
-          each. They open in Excel, Numbers or Google Sheets, and they&apos;re yours to keep.
+          Download my data gives you a ZIP of CSV files: your profile, transactions, accounts and
+          their balance dates, categories, budgets, goals, recurring schedules, investments and
+          settings, with a short note on each. They open in Excel, Numbers or Google Sheets, and they&apos;re yours to keep.
         </p>
         {exportFailed ? (
           <div className="mt-4">

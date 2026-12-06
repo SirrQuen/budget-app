@@ -21,7 +21,7 @@ type Kind =
   | "raw"
   /** Anything a person can write: formula-guarded. */
   | "text"
-  /** numeric money, read as text so it never passes through a float. */
+  /** numeric (money, share counts), read as text so it never passes through a float. */
   | "money"
   /** A text array, joined with ";". */
   | "list";
@@ -30,9 +30,13 @@ type StoredColumn = { header: string; column: string; kind: Kind };
 /** A readable name beside an id, taken from another file's rows. */
 type NameColumn = { header: string; nameOf: { table: TableName; idHeader: string; column: string } };
 
-export type ColumnSpec = StoredColumn | NameColumn;
+/** The sign-in email: it lives with sign-in, not in a table of ours. */
+type EmailColumn = { header: string; signInEmail: true };
+
+export type ColumnSpec = StoredColumn | NameColumn | EmailColumn;
 
 export type TableName =
+  | "profiles"
   | "accounts"
   | "category_groups"
   | "categories"
@@ -40,6 +44,7 @@ export type TableName =
   | "goals"
   | "goal_contributions"
   | "recurring_transactions"
+  | "investments"
   | "settings";
 
 export type TableSpec = { table: TableName; file: string; columns: ColumnSpec[] };
@@ -59,6 +64,24 @@ const categoryName = nameOf("category", "categories", "category_id", "category_n
 const goalName = nameOf("goal", "goals", "goal_id", "goal_name");
 
 export const TABLE_SPECS: readonly TableSpec[] = [
+  {
+    table: "profiles",
+    file: "profile.csv",
+    columns: [
+      { header: "email", signInEmail: true },
+      text("first_name"),
+      text("last_name"),
+      text("preferred_name"),
+      text("username"),
+      text("phone"),
+      raw("invite_code"),
+      raw("subscription_plan"),
+      raw("subscription_status"),
+      raw("lastlogin"),
+      raw("created_at"),
+      raw("updated_at"),
+    ],
+  },
   {
     table: "accounts",
     file: "accounts.csv",
@@ -182,6 +205,21 @@ export const TABLE_SPECS: readonly TableSpec[] = [
     ],
   },
   {
+    table: "investments",
+    file: "investments.csv",
+    columns: [
+      raw("id"),
+      raw("account_id", "accountid"),
+      accountName("account", "account_id"),
+      text("ticker"),
+      raw("asset_type"),
+      money("shares"),
+      money("average_cost"),
+      money("current_price"),
+      raw("created_at"),
+    ],
+  },
+  {
     table: "settings",
     file: "settings.csv",
     columns: [
@@ -203,10 +241,11 @@ export const TABLE_SPECS: readonly TableSpec[] = [
   },
 ];
 
-// userid is the account's internal id, the same on every row.
+// userid (and profiles.id) is the account's internal id, the same on every row.
 // next_run_date is the schedule's internal cursor and never reaches the user
 // (CLAUDE.md "Raw vs adjusted date"); next_due_date is the date.
 export const OMITTED_COLUMNS: Record<TableName, readonly string[]> = {
+  profiles: ["id"],
   accounts: ["userid"],
   category_groups: ["userid"],
   categories: ["userid"],
@@ -214,6 +253,7 @@ export const OMITTED_COLUMNS: Record<TableName, readonly string[]> = {
   goals: ["userid"],
   goal_contributions: ["userid"],
   recurring_transactions: ["userid", "next_run_date"],
+  investments: ["userid"],
   settings: ["userid"],
 };
 
@@ -243,10 +283,10 @@ function cell(kind: Kind, value: unknown): string {
   return quoteField(String(value));
 }
 
-export function buildTableCsv(spec: TableSpec, tables: TableRows): string {
+export function buildTableCsv(spec: TableSpec, tables: TableRows, email: string): string {
   const names = new Map<ColumnSpec, Map<unknown, unknown>>();
   for (const c of spec.columns) {
-    if (isStored(c)) continue;
+    if (!("nameOf" in c)) continue;
     names.set(c, new Map(tables[c.nameOf.table].map((r) => [r.id, r[c.nameOf.column]])));
   }
   const idColumn = (header: string) => spec.columns.filter(isStored).find((c) => c.header === header)!.column;
@@ -255,11 +295,11 @@ export function buildTableCsv(spec: TableSpec, tables: TableRows): string {
   for (const row of tables[spec.table]) {
     lines.push(
       spec.columns
-        .map((c) =>
-          isStored(c)
-            ? cell(c.kind, row[c.column])
-            : cell("text", names.get(c)!.get(row[idColumn(c.nameOf.idHeader)])),
-        )
+        .map((c) => {
+          if (isStored(c)) return cell(c.kind, row[c.column]);
+          if ("signInEmail" in c) return cell("text", email);
+          return cell("text", names.get(c)!.get(row[idColumn(c.nameOf.idHeader)]));
+        })
         .join(","),
     );
   }
@@ -275,6 +315,9 @@ Each .csv file opens in Excel, Numbers or Google Sheets. A file with only
 its first row means you have nothing of that kind yet.
 
 THE FILES
+
+profile.csv
+  Your sign-in email, your names, your invite code and your plan.
 
 transactions.csv
   Every transaction. "amount" is always positive; "type" says whether it's
@@ -312,6 +355,9 @@ recurring_schedules.csv
   income or spending. next_due_date is the next date it's expected.
   next_amount is a card statement amount you entered for it.
 
+investments.csv
+  Investment holdings: ticker, shares, average cost and current price.
+
 settings.csv
   Your preferences, such as time zone, theme and dashboard layout.
 
@@ -325,27 +371,38 @@ READING THE FILES
 
 NOT IN THIS DOWNLOAD
 
-Your profile details and anything not listed above. Email
-hello@mysorrel.com and we'll send it.
+Records Sorrel keeps to work, such as your import history, your answers to
+"is this the same bill?" and the days you opened Sorrel, and anything else
+not listed above. Email hello@mysorrel.com and we'll send it.
 `.replace(/\n/g, EOL)
   );
 }
 
 /** Every file in the ZIP, by name. */
-export function dataExportFiles(today: string, transactions: ExportRow[], tables: TableRows): Record<string, string> {
+export function dataExportFiles(
+  today: string,
+  email: string,
+  transactions: ExportRow[],
+  tables: TableRows,
+): Record<string, string> {
   return {
     "README.txt": buildReadme(today),
     "transactions.csv": buildTransactionsCsv(transactions),
-    ...Object.fromEntries(TABLE_SPECS.map((spec) => [spec.file, buildTableCsv(spec, tables)])),
+    ...Object.fromEntries(TABLE_SPECS.map((spec) => [spec.file, buildTableCsv(spec, tables, email)])),
   };
 }
 
-export function buildDataZip(today: string, transactions: ExportRow[], tables: TableRows): Uint8Array<ArrayBuffer> {
+export function buildDataZip(
+  today: string,
+  email: string,
+  transactions: ExportRow[],
+  tables: TableRows,
+): Uint8Array<ArrayBuffer> {
   // The files are stamped with the user's day, never the server's clock.
   const [year, month, day] = today.split("-").map(Number);
   const mtime = new Date(year, month - 1, day, 12);
   const entries: Zippable = Object.fromEntries(
-    Object.entries(dataExportFiles(today, transactions, tables)).map(([name, content]) => [name, strToU8(content)]),
+    Object.entries(dataExportFiles(today, email, transactions, tables)).map(([name, content]) => [name, strToU8(content)]),
   );
   return new Uint8Array(zipSync(entries, { mtime }));
 }

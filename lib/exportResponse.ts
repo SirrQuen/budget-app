@@ -71,8 +71,8 @@ function download(body: BodyInit, contentType: string, fileName: string): Respon
  * and kept nowhere (lib/dataExport.ts). Reads only, RLS-scoped. Null when
  * any read failed -- never a ZIP that's missing a file or rows.
  */
-export async function dataZipResponse(): Promise<Response | null> {
+export async function dataZipResponse(email: string): Promise<Response | null> {
   const [today, transactions, tables] = await Promise.all([getToday(), exportTransactions(), exportTables()]);
   if (transactions.error !== null || tables.error !== null) return null;
-  return download(buildDataZip(today, transactions.data, tables.data), "application/zip", dataExportFileName(today));
+  return download(buildDataZip(today, email, transactions.data, tables.data), "application/zip", dataExportFileName(today));
 }

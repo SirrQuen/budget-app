@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL("/login", request.url), 303);
   }
 
-  const response = await dataZipResponse();
+  const response = await dataZipResponse(user.email ?? "");
   if (response === null) {
     return NextResponse.redirect(new URL("/settings?export=failed#your-data-heading", request.url), 303);
   }
