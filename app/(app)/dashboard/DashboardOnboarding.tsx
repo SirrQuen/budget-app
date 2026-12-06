@@ -34,7 +34,10 @@ export function NoTransactionsView({
   safeToSpend,
   billsCard = null,
   surveyLine = null,
+  billingNotice = null,
 }: {
+  /** The calm billing line (components/BillingNotice), when there is one. */
+  billingNotice?: React.ReactNode;
   /** The dashboard's banner, with its greeting (DashboardBanner). */
   header: React.ReactNode;
   accounts: AccountBalanceRow[];
@@ -53,6 +56,7 @@ export function NoTransactionsView({
     // BACKDROP"); the onboarding steps stay plain.
     <div className="dash-glass dash-pass flex flex-col gap-6">
       {header}
+      {billingNotice}
 
       {/* The number onboarding ended on, here to stay. A failed read leaves
           it out: the full dashboard's section errors aren't on this view. */}

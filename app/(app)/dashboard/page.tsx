@@ -269,6 +269,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             defaultCategoryId={paychecks?.id ?? null}
             skipToken={paydaySkipToken(userId)}
             billsLists={billsLists}
+            billingNotice={<BillingNotice />}
           />
         </>
       );
@@ -316,6 +317,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           netWorth={netWorthResult.data?.net_worth ?? null}
           netWorthError={netWorthResult.error}
           safeToSpend={safeToSpendResult.data}
+          billingNotice={<BillingNotice />}
         />
       </>
     );

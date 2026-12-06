@@ -42,8 +42,12 @@ export function OnboardingFlow({
   defaultCategoryId,
   skipToken,
   billsLists = null,
+  billingNotice = null,
 }: {
   step: OnboardingStep;
+  /** The calm billing line (components/BillingNotice), when there is one:
+   *  onboarding never hides a launch window, a missed payment or an end. */
+  billingNotice?: React.ReactNode;
   /** Step 3's "Add your bills": the recurring form's lists. */
   billsLists?: BillsFormLists | null;
   welcome: string;
@@ -74,6 +78,7 @@ export function OnboardingFlow({
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title="Dashboard" description={welcome} />
+      {billingNotice}
       <section aria-labelledby="onboarding-heading" className="mx-auto w-full max-w-lg rounded-2xl border border-hairline bg-surface p-5 sm:p-6">
         <Progress current={current} />
         {current === 1 ? (

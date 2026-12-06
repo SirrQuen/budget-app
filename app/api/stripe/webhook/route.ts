@@ -100,13 +100,20 @@ async function handle(db: Admin, event: Stripe.Event): Promise<string> {
 
     case "invoice.paid":
     case "invoice.payment_failed": {
-      const subId = invoiceSubscriptionId(event.data.object);
+      const invoice = event.data.object;
+      const subId = invoiceSubscriptionId(invoice);
       if (!subId) return "ignored: not a subscription invoice";
+      // A failure also records which payment was missed: the invoice's
+      // amount due (exact dollars, never a float) and when it was raised
+      // (migration 89), for "Your $6.99 payment on January 19 didn't go
+      // through" in Settings.
       return rpc(
         db.rpc("billing_invoice_event", {
           p_subscription_id: subId,
           p_paid: event.type === "invoice.paid",
           p_event_created: iso(event.created)!,
+          p_amount_due: centsToDollarsString(invoice.amount_due) as unknown as number,
+          p_invoice_created: iso(invoice.created)!,
         }),
       );
     }

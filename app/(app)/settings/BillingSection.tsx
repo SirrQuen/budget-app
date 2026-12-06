@@ -27,6 +27,9 @@ export function BillingSection({ status, timeZone }: { status: BillingStatus | n
   const line = billingLine(status, timeZone);
   const subscribed = status.state === "subscribed" && status.plan !== null;
   const nextAt = status.status === "trialing" ? status.trialEnd : status.currentPeriodEnd;
+  // While a payment is being retried, the missed payment is what's due:
+  // the next period's payment isn't shown (ruled 2026-12-06).
+  const failed = line?.kind === "payment_failed" ? line : null;
 
   return (
     <section
@@ -47,7 +50,7 @@ export function BillingSection({ status, timeZone }: { status: BillingStatus | n
           </dd>
           <dt className="text-ink-secondary">Status</dt>
           <dd className="text-ink">{STATUS_LABEL[status.status ?? ""] ?? "Active"}</dd>
-          {nextAt && !status.cancelScheduled ? (
+          {nextAt && !status.cancelScheduled && !failed ? (
             <>
               <dt className="text-ink-secondary">Next payment</dt>
               <dd className="text-ink">
@@ -65,7 +68,7 @@ export function BillingSection({ status, timeZone }: { status: BillingStatus | n
 
       <div className="mt-4 flex flex-wrap gap-3">
         {status.stripeCustomerId ? (
-          <ManageBillingButton label={line?.kind === "payment_failed" ? "Update card" : "Manage billing"} />
+          <ManageBillingButton label={failed ? "Update card" : "Manage billing"} />
         ) : null}
         {!subscribed ? (
           <Link href={ENROLL_PATH} className={buttonClass(status.stripeCustomerId ? "secondary" : "primary")}>
@@ -73,6 +76,8 @@ export function BillingSection({ status, timeZone }: { status: BillingStatus | n
           </Link>
         ) : null}
       </div>
+
+      {failed ? <p className="mt-3 max-w-prose text-sm text-ink">{failed.after}</p> : null}
     </section>
   );
 }

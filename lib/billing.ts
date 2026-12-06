@@ -42,6 +42,10 @@ export type BillingStatus = {
   cancelScheduled: boolean;
   cancelAt: string | null;
   paymentFailed: boolean;
+  /** The unpaid invoice's amount due, dollars as a decimal string (migration 89). */
+  missedPaymentAmount: string | null;
+  /** When the unpaid invoice was raised: the payment that was missed. */
+  missedPaymentDue: string | null;
   stripeSubscriptionId: string | null;
   stripeCustomerId: string | null;
   endedAt: string | null;
@@ -226,7 +230,7 @@ export function cancelLine(preview: PlanPreview, timeZone: string | null): strin
 
 export type BillingLine =
   | { kind: "launch_window"; text: string }
-  | { kind: "payment_failed"; text: string }
+  | { kind: "payment_failed"; text: string; after: string }
   | { kind: "cancel_scheduled"; text: string }
   | null;
 
@@ -238,7 +242,13 @@ export type BillingLine =
 export function billingLine(status: BillingStatus | null, timeZone: string | null): BillingLine {
   if (!status) return null;
   if (status.state === "subscribed" && status.paymentFailed) {
-    return { kind: "payment_failed", text: "Your card didn't go through. Update it and Sorrel will try again." };
+    // The payment that was missed, never the next period's (ruled
+    // 2026-12-06): during retries the period has already moved on.
+    const text =
+      status.missedPaymentAmount && status.missedPaymentDue
+        ? `Your ${formatDollarsString(status.missedPaymentAmount)} payment on ${formatInstantDate(status.missedPaymentDue, timeZone)} didn't go through.`
+        : "Your last payment didn't go through.";
+    return { kind: "payment_failed", text, after: "Sorrel will try again." };
   }
   if (status.state === "subscribed" && status.cancelScheduled && status.cancelAt) {
     return {

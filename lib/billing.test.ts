@@ -134,6 +134,8 @@ const BASE: BillingStatus = {
   cancelScheduled: false,
   cancelAt: null,
   paymentFailed: false,
+  missedPaymentAmount: null,
+  missedPaymentDue: null,
   stripeSubscriptionId: "sub_1",
   stripeCustomerId: "cus_1",
   endedAt: null,
@@ -144,7 +146,7 @@ test("the calm line: a failed card first, then a scheduled end, then the launch 
   assert.equal(billingLine(BASE, "UTC"), null);
   assert.equal(
     billingLine({ ...BASE, status: "past_due", paymentFailed: true }, "UTC")?.text,
-    "Your card didn't go through. Update it and Sorrel will try again.",
+    "Your last payment didn't go through.",
   );
   assert.equal(
     billingLine({ ...BASE, cancelScheduled: true, cancelAt: "2027-03-05T14:00:00Z" }, "UTC")?.text,
@@ -165,6 +167,28 @@ test("the calm line: a failed card first, then a scheduled end, then the launch 
   ]) {
     assert.doesNotMatch(line!.text, /overdue|failed|warning|urgent|!/i);
   }
+});
+
+test("during retries the line names the missed payment, not the next one (#23, migration 89)", () => {
+  // Raised 03:53 UTC on January 20: the evening of the 19th in New York.
+  const pastDue: BillingStatus = {
+    ...BASE,
+    status: "past_due",
+    paymentFailed: true,
+    currentPeriodEnd: "2027-02-20T03:53:33Z",
+    missedPaymentAmount: "6.99",
+    missedPaymentDue: "2027-01-20T03:53:33Z",
+  };
+  const line = billingLine(pastDue, "America/New_York");
+  assert.deepEqual(line, {
+    kind: "payment_failed",
+    text: "Your $6.99 payment on January 19, 2027 didn't go through.",
+    after: "Sorrel will try again.",
+  });
+  // Never the next period's date.
+  assert.doesNotMatch(line!.text + line!.kind, /February/);
+  assert.equal(billingLine(pastDue, "UTC")?.text, "Your $6.99 payment on January 20, 2027 didn't go through.");
+  assert.doesNotMatch(line!.text, /overdue|failed|warning|urgent|!/i);
 });
 
 test("deleting with a subscription running explains the choice (section 7)", () => {

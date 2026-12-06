@@ -54,6 +54,8 @@ export const getBillingStatus = cache(async (): Promise<DbResult<BillingStatus>>
       cancelScheduled: row.cancel_at_period_end === true,
       cancelAt: str("cancel_at"),
       paymentFailed: row.payment_failed === true,
+      missedPaymentAmount: asAmount(row.missed_payment_amount as number | string | null),
+      missedPaymentDue: str("missed_payment_due"),
       stripeSubscriptionId: str("stripe_subscription_id"),
       stripeCustomerId: str("stripe_customer_id"),
       endedAt: str("ended_at"),

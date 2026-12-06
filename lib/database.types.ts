@@ -1435,6 +1435,8 @@ export type Database = {
           forfeited_at: string | null
           founding: boolean
           last_event_created: string
+          missed_payment_amount: number | null
+          missed_payment_due: string | null
           payment_failed_at: string | null
           plan: string
           status: string
@@ -1457,6 +1459,8 @@ export type Database = {
           forfeited_at?: string | null
           founding?: boolean
           last_event_created: string
+          missed_payment_amount?: number | null
+          missed_payment_due?: string | null
           payment_failed_at?: string | null
           plan: string
           status: string
@@ -1478,6 +1482,8 @@ export type Database = {
           forfeited_at?: string | null
           founding?: boolean
           last_event_created?: string
+          missed_payment_amount?: number | null
+          missed_payment_due?: string | null
           payment_failed_at?: string | null
           plan?: string
           status?: string
@@ -2641,7 +2647,9 @@ export type Database = {
       }
       billing_invoice_event: {
         Args: {
+          p_amount_due: number
           p_event_created: string
+          p_invoice_created: string
           p_paid: boolean
           p_subscription_id: string
         }
@@ -2665,6 +2673,8 @@ export type Database = {
           deletion_on: string
           ended_at: string
           live_at: string
+          missed_payment_amount: number
+          missed_payment_due: string
           payment_failed: boolean
           plan: string
           state: string

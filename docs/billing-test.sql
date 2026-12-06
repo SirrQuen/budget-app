@@ -24,6 +24,7 @@
 --      ended; past_due keeps access
 --   2  The webhook's writes: idempotent events, stale events ignored,
 --      the customer linked from a subscription event (migration 87),
+--      the missed payment kept through retries (migration 89),
 --      emails queued once, a duplicate live subscription refused and
 --      reported, an unknown user
 --   3  Cancel at period end, and undo: access throughout, one email
@@ -41,7 +42,7 @@
 --   8  Before launch the job does nothing
 --
 -- The last row is the SUMMARY: ALL PASS only when every row is true and
--- all 74 checks are present (CLAUDE.md). No summary row is not a pass.
+-- all 76 checks are present (CLAUDE.md). No summary row is not a pass.
 -- =====================================================================
 
 begin;
@@ -216,12 +217,22 @@ begin
   perform pg_temp.rec('2 ... and reported to the operator once', '1',
     (select count(*)::text from public.billing_emails where userid is null and kind = 'duplicate_subscription' and ref = 'sub_bt3'));
 
-  perform public.billing_invoice_event('sub_bt2', false, now() + interval '2 seconds');
+  perform public.billing_invoice_event('sub_bt2', false, now() + interval '2 seconds',
+    6.99, '2027-01-20 03:53:33+00');
   perform pg_temp.rec('2 a failed payment is recorded', 'true',
     pg_temp.ask_as(u, 'select payment_failed::text from public.billing_status()'));
-  perform public.billing_invoice_event('sub_bt2', true, now() + interval '3 seconds');
+  -- A retry fails a day later: still the same missed payment (migration 89).
+  perform public.billing_invoice_event('sub_bt2', false, now() + interval '1 day',
+    6.99, '2027-01-20 03:53:33+00');
+  perform pg_temp.rec('2 the missed payment is the invoice''s, kept through retries (migration 89)',
+    '6.99 2027-01-20 03:53:33+00',
+    pg_temp.ask_as(u, 'select missed_payment_amount || '' '' || missed_payment_due from public.billing_status()'));
+  perform public.billing_invoice_event('sub_bt2', true, now() + interval '2 days',
+    6.99, '2027-01-20 03:53:33+00');
   perform pg_temp.rec('2 a paid invoice clears it', 'false',
     pg_temp.ask_as(u, 'select payment_failed::text from public.billing_status()'));
+  perform pg_temp.rec('2 ... and the missed payment', '<null>',
+    coalesce(pg_temp.ask_as(u, 'select missed_payment_due::text from public.billing_status()'), '<null>'));
 end
 $$;
 
@@ -503,10 +514,10 @@ with tally as (
 select check_ as check, expected, actual, pass
   from (select seq, check_, expected, actual, pass from bill_results
         union all
-        select 2147483647, 'SUMMARY', 'ALL PASS (74 checks, 0 false)',
+        select 2147483647, 'SUMMARY', 'ALL PASS (76 checks, 0 false)',
                t.total || ' rows, ' || t.failed || ' false -- '
-                 || case when t.failed = 0 and t.total = 74 then 'ALL PASS' else 'NOT PASSED' end,
-               t.failed = 0 and t.total = 74
+                 || case when t.failed = 0 and t.total = 76 then 'ALL PASS' else 'NOT PASSED' end,
+               t.failed = 0 and t.total = 76
           from tally t) x
  order by seq;
 

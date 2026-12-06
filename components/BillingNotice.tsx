@@ -28,7 +28,8 @@ export async function BillingNotice() {
 
   return (
     <p className="rounded-2xl border border-hairline bg-surface px-4 py-3 text-sm text-ink">
-      {line.text} {action}
+      {line.text} {line.kind === "payment_failed" ? `${line.after} ` : null}
+      {action}
     </p>
   );
 }
