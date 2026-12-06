@@ -161,6 +161,9 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     rls-isolation-test.sql 893 rows, 0 false, ALL PASS;
     billing-test.sql 55 rows, 0 false, ALL PASS. `npm run types:dev`
     against sorrel-dev: no diff from the hand-written types (2026-12-05).
+    Migration 86 (report_time_zone, ruled 2026-12-05 option A) on
+    sorrel-dev 2026-12-05: rls-isolation-test.sql 899 rows, 0 false,
+    ALL PASS; billing-test.sql 58 rows, 0 false, ALL PASS.
     Before merge: the Stripe test-clock and browser
     verification runs, and the
     tester note (docs/tester-notes/2026-12-05-billing-build-a.md) goes
