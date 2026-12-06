@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   LAUNCH_WINDOW_DAYS,
   billingLine,
+  endedHeading,
   billingRedirect,
   centsToDollarsString,
   consentWording,
@@ -189,6 +190,12 @@ test("during retries the line names the missed payment, not the next one (#23, m
   assert.doesNotMatch(line!.text + line!.kind, /February/);
   assert.equal(billingLine(pastDue, "UTC")?.text, "Your $6.99 payment on January 20, 2027 didn't go through.");
   assert.doesNotMatch(line!.text, /overdue|failed|warning|urgent|!/i);
+});
+
+test("the ended page: free access for someone who never subscribed, else the subscription", () => {
+  assert.equal(endedHeading({ status: null }), "Your free access to Sorrel has ended.");
+  assert.equal(endedHeading({ status: "canceled" }), "Your Sorrel subscription has ended.");
+  assert.equal(endedHeading(null), "Your Sorrel subscription has ended.");
 });
 
 test("deleting with a subscription running explains the choice (section 7)", () => {

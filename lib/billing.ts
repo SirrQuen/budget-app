@@ -266,6 +266,17 @@ export function billingLine(status: BillingStatus | null, timeZone: string | nul
 }
 
 /**
+ * The ended page's heading, and its tab title without the full stop: an
+ * account that never subscribed lost its free access (the launch window),
+ * not a subscription. One source, so the two never disagree (seen on
+ * sorrel-dev 2026-12-06: heading "free access", tab "subscription").
+ */
+export function endedHeading(status: Pick<BillingStatus, "status"> | null): string {
+  const neverSubscribed = status !== null && status.status === null;
+  return neverSubscribed ? "Your free access to Sorrel has ended." : "Your Sorrel subscription has ended.";
+}
+
+/**
  * The deletion confirmation's paragraph when a subscription is running
  * (section 7). Null when there's nothing to cancel.
  */

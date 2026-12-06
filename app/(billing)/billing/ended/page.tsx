@@ -3,12 +3,17 @@ import { requireUser } from "@/lib/auth/dal";
 import { getBillingStatus } from "@/lib/db/billing";
 import { getAccountDeletionSummary } from "@/lib/db/profile";
 import { getTimeZone } from "@/lib/db/settings";
-import { ENROLL_PATH, EXPORT_PATH, deletionWithSubscriptionText, formatCalendarDate } from "@/lib/billing";
+import type { Metadata } from "next";
+import { ENROLL_PATH, EXPORT_PATH, deletionWithSubscriptionText, endedHeading, formatCalendarDate } from "@/lib/billing";
 import { buttonClass } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { DeleteAccountSection } from "@/app/(app)/settings/DeleteAccountSection";
 
-export const metadata = { title: "Your subscription has ended · Sorrel" };
+// The tab says what the heading says (getBillingStatus is cached per request).
+export async function generateMetadata(): Promise<Metadata> {
+  const status = await getBillingStatus();
+  return { title: `${endedHeading(status.data).replace(/\.$/, "")} · Sorrel` };
+}
 
 // "Your subscription has ended" (docs/Payments.md section 7): the only page
 // an ended account reaches. Choose a plan, download the data, or delete the
@@ -23,15 +28,13 @@ export default async function EndedPage({ searchParams }: { searchParams: Promis
     getTimeZone(),
   ]);
 
-  // Never subscribed: their free access (the launch window) ended.
-  const neverSubscribed = status.data !== null && status.data.status === null;
   const keptUntil = status.data?.deletionOn ? formatCalendarDate(status.data.deletionOn) : null;
 
   return (
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-2xl font-semibold text-ink">
-          {neverSubscribed ? "Your free access to Sorrel has ended." : "Your Sorrel subscription has ended."}
+          {endedHeading(status.data)}
         </h1>
         <p className="mt-3 text-sm text-ink-secondary">
           {keptUntil
