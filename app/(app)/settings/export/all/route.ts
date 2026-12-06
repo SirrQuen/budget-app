@@ -13,7 +13,13 @@ export async function GET(request: NextRequest) {
 
   const response = await dataZipResponse(user.email ?? "");
   if (response === null) {
-    return NextResponse.redirect(new URL("/settings?export=failed#your-data-heading", request.url), 303);
+    // From "Your subscription has ended" (?from=ended), back there: an
+    // ended account can't reach Settings (docs/Payments.md section 7).
+    const back =
+      request.nextUrl.searchParams.get("from") === "ended"
+        ? "/billing/ended?export=failed"
+        : "/settings?export=failed#your-data-heading";
+    return NextResponse.redirect(new URL(back, request.url), 303);
   }
   return response;
 }

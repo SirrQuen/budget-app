@@ -55,7 +55,8 @@ export type WriteContext =
   | "transfer"
   | "profile"
   | "recurring"
-  | "settings";
+  | "settings"
+  | "billing";
 
 // 23505 unique_violation, phrased per what was being created. Every one of
 // these is something the user can see and change. Settings only ever
@@ -77,6 +78,7 @@ const DUPLICATE: Record<WriteContext, string> = {
   profile: "That username is already taken. Pick a different one.",
   recurring: "You already have a schedule set up like that. Edit the existing one instead.",
   settings: "That's already saved. Refresh the page to see your current settings.",
+  billing: "That's already recorded. Refresh the page to see where your subscription stands.",
 };
 
 // "That <context> isn't there anymore" doesn't read for a plural noun.

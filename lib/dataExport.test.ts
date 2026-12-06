@@ -179,7 +179,7 @@ const lines = (csv: string) => csv.slice(1).split("\r\n").slice(0, -1);
 
 const HEADERS: Record<string, string> = {
   "profile.csv":
-    "email,first_name,last_name,preferred_name,username,phone,invite_code,subscription_plan,subscription_status,lastlogin,created_at,updated_at",
+    "email,first_name,last_name,preferred_name,username,phone,invite_code,lastlogin,created_at,updated_at",
   "investments.csv": "id,account_id,account,ticker,asset_type,shares,average_cost,current_price,created_at",
   "transactions.csv": EXPORT_COLUMNS.join(","),
   "accounts.csv":
@@ -299,6 +299,12 @@ const NOT_EXPORTED = [
   "bank_holidays",
   "beta_applications",
   "beta_survey_responses",
+  // Billing (migration 85): Stripe holds the record; invoices are in the
+  // portal. Named in the README's "not in this download".
+  "billing_consents",
+  "billing_customers",
+  "billing_emails",
+  "billing_launch",
   "founding_members",
   "founding_places",
   "import_pairings",
@@ -307,6 +313,7 @@ const NOT_EXPORTED = [
   "same_bill_answers",
   "signup_alert_log",
   "signup_alerts",
+  "stripe_events",
   "subscriptions",
   "transfer_conversions",
   "user_activity_days",

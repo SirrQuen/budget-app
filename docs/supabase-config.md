@@ -137,6 +137,33 @@ dashboard (Authentication / Settings), then keep this file current.
   - Status: `pg_net` 0.20.4 and `pg_cron` 1.6.4 were available, not
     installed, on both projects (2026-11-20). Migration 77 installs them.
 
+### Billing (migration 85)
+
+- **The launch switch** -- `public.billing_launch.live_at`, one row per
+  project, null = beta (everyone free, nothing reaches Stripe, no billing
+  email). Matt sets it with SQL in the dashboard, per project:
+  `update public.billing_launch set live_at = '<instant>' where id;`
+  Accounts created before it get the 30-day launch window from it.
+- **pg_cron jobs** -- `billing-daily` at 09:15 UTC runs
+  `public.billing_daily()` (launch-window reminders, the 12-month
+  lapsed-data emails and deletions); `billing-emails` every 5 minutes
+  runs `public.send_billing_emails()` (Resend through pg_net, each row
+  once, up to 5 tries, `Idempotency-Key` per row). Queue and log:
+  `public.billing_emails` (`last_status` says what happened).
+- **Vault secrets, set by Matt in the dashboard, never in the repo:**
+  - `billing_emails_resend_key`: a Resend API key, sending access only,
+    limited to mysorrel.com. May be the signup alerts' key or its own.
+  - `billing_operator_to`: where operator alerts go (a dispute, a
+    duplicate subscription). Unset: those rows wait.
+  - `billing_emails_mode`: `log` records subject and body as sent
+    without sending (dev). A `logged` retention warning never lets the
+    12-month deletion through -- only one Resend accepted does. Unset,
+    or anything else, sends.
+- **The webhook's key** -- `SUPABASE_SECRET_KEY` (Vercel, server-only),
+  used only by `app/api/stripe/webhook/route.ts`. service_role can
+  execute the `billing_*` functions and holds no table privilege on any
+  billing table (docs/rls-isolation-test.sql 2r).
+
 ### Outside Supabase
 
 - **DNS for mysorrel.com** -- on Cloudflare (stated by Matt 2026-11-21).
@@ -155,4 +182,6 @@ dashboard (Authentication / Settings), then keep this file current.
   Domains page shows both Verified for mysorrel.com; launch blocker 5
   (docs/phase-7-findings.md) is marked done only then.
 - **API keys** in the hosting environment: `NEXT_PUBLIC_SUPABASE_URL`,
-  `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SITE_URL` (see `.env.example`).
+  `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SITE_URL` (see `.env.example`);
+  since migration 85, server-only: `SUPABASE_SECRET_KEY`,
+  `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`.

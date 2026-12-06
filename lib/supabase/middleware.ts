@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/database.types";
 import { classifyDbError, logDbError, UNREACHABLE } from "@/lib/db/errors";
 import { isServerActionRequest, sessionEndedActionResponse } from "@/lib/sessionEnded";
+import { billingRedirect, type BillingState } from "@/lib/billing";
 
 // Paths reachable without a session. Everything else (including every route
 // under app/(app)/) requires auth. /auth/confirm is the email-link callback;
@@ -141,6 +142,35 @@ export async function updateSession(request: NextRequest) {
 
   if (isAuthenticated && AUTH_REDIRECT_PATHS.has(pathname)) {
     return redirectTo(request, "/dashboard", supabaseResponse);
+  }
+
+  // Billing (docs/Payments.md section 7): an account without access
+  // reaches only the ended page, choosing a plan, and its export. THE rule
+  // is billing_access_state() (migration 85); this reads its answer. The
+  // database refuses their writes on its own, so a failed read here lets
+  // the request through rather than locking someone out over our outage.
+  if (isAuthenticated && !PUBLIC_PATHS.has(pathname) && !pathname.startsWith("/auth/")) {
+    const { data: status, error: statusError } = await supabase.rpc("billing_status").maybeSingle();
+    if (statusError) {
+      logDbError(`[proxy] billing_status failed for ${pathname}:`, statusError);
+    } else if (status) {
+      const target = billingRedirect(status.state as BillingState, pathname);
+      if (target) {
+        if (isServerActionRequest(request.method, request.headers)) {
+          const response = new NextResponse(null, {
+            status: 403,
+            headers: {
+              "x-action-redirect": `${target};replace`,
+              "content-type": "text/plain; charset=utf-8",
+              "cache-control": "no-store",
+            },
+          });
+          supabaseResponse.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+          return response;
+        }
+        return redirectTo(request, target, supabaseResponse);
+      }
+    }
   }
 
   // Must return supabaseResponse as-is so refreshed cookies reach the client.

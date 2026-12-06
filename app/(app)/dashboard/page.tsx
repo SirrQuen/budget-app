@@ -1,4 +1,5 @@
 import { recordLogin } from "@/lib/db/profile";
+import { BillingNotice } from "@/components/BillingNotice";
 import { isFirstSession } from "@/lib/auth/firstSession";
 import { welcomeMessage } from "@/lib/displayName";
 import { markStateAt, seasonAt, timeBandAt, type TimeBand } from "@/lib/timeOfDay";
@@ -667,6 +668,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <section className="dash-pass flex flex-col gap-6" aria-labelledby="dash-right-now">
           {banner}
           {pageLevelError ? <LoadError message="We couldn’t load parts of your dashboard." /> : null}
+          <BillingNotice />
           <h2 id="dash-right-now" className="text-sm font-medium text-ink-secondary">
             Right now
           </h2>

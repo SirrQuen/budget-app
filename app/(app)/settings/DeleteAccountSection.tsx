@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useActionForm } from "@/components/useActionForm";
 import { deleteAccountAction, type DeleteAccountState } from "@/lib/actions/account";
+import { openPortalAction, type PortalState } from "@/lib/actions/billing";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { WarningIcon, TrashIcon } from "@/components/ui/icons";
@@ -38,13 +39,24 @@ function summarySentence(s: AccountDeletionSummary) {
 // `summary` is null when the count query failed. The section still renders
 // and the delete still works -- a failed SELECT must never stand between
 // someone and erasing their own data.
+//
+// `subscriptionNotice`: with a subscription running, the section 7 choice
+// (docs/Payments.md) -- delete now and lose the paid-for time, or cancel
+// instead and delete later. Deleting cancels it in Stripe first; if that
+// fails, nothing is deleted (lib/actions/account.ts).
 export function DeleteAccountSection({
   summary,
+  subscriptionNotice = null,
 }: {
   summary: AccountDeletionSummary | null;
+  subscriptionNotice?: string | null;
 }) {
   const [state, action, pending, submit] = useActionForm<DeleteAccountState>(
     deleteAccountAction,
+    undefined,
+  );
+  const [portalState, portalAction, portalPending, portalSubmit] = useActionForm<PortalState>(
+    openPortalAction,
     undefined,
   );
   const [confirmation, setConfirmation] = useState("");
@@ -73,6 +85,18 @@ export function DeleteAccountSection({
       <p className="mt-2 max-w-prose text-sm text-ink-secondary">
         This cannot be undone, and no backup is kept. Once it is gone, it is gone.
       </p>
+
+      {subscriptionNotice ? (
+        <div className="mt-4 flex max-w-prose flex-col gap-3">
+          <p className="text-sm text-ink">{subscriptionNotice}</p>
+          <form action={portalAction} onSubmit={portalSubmit}>
+            <Button type="submit" variant="secondary" disabled={portalPending}>
+              {portalPending ? "Opening billing…" : "Cancel subscription instead"}
+            </Button>
+          </form>
+          {portalState?.error ? <p className="text-sm text-ink-secondary">{portalState.error}</p> : null}
+        </div>
+      ) : null}
 
       <form action={action} onSubmit={submit} className="mt-4 flex flex-col gap-3 sm:max-w-xs">
         <label htmlFor="confirmation" className="text-sm text-ink-secondary">
@@ -108,7 +132,7 @@ export function DeleteAccountSection({
           className="gap-1.5 self-start"
         >
           <TrashIcon className="h-4 w-4" aria-hidden="true" />
-          {pending ? "Deleting…" : "Delete my account"}
+          {pending ? "Deleting…" : subscriptionNotice ? "Delete my account now" : "Delete my account"}
         </Button>
       </form>
     </section>

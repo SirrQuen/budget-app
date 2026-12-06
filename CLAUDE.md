@@ -187,7 +187,8 @@ service role run outside the hook, in UTC.
   policy scoping rows to `auth.uid()`. Never write a query that relies on
   client-side filtering for data isolation.
 - The Supabase secret/`service_role` key is server-only. Never reference it in
-  a Client Component or any file with `"use client"`.
+  a Client Component or any file with `"use client"`. Its one use in app
+  code is the Stripe webhook -- see "Billing" under Backend contract.
 - All database access goes through functions in `lib/` — pages and components
   never call Supabase directly.
 - Money is never a float. In the database it is exact `numeric` dollars
@@ -660,19 +661,38 @@ check anything taken from it against the migrations. The contract:
   `settings` row, and default `category_groups`/`categories`. App code must
   never insert into `profiles`/`settings`/`category_groups`/`categories`
   directly — the trigger owns them.
-- A user's tier lives on `profiles.subscription_plan` /
-  `subscription_status` — read it with `getPlan()` in `lib/db/profile.ts`.
-  `handle_new_user()` and the service-role billing sync own those columns;
-  they are not in the `authenticated` UPDATE grant.
-- `subscriptions` holds Stripe billing records only — `stripe_customer_id`,
-  `stripe_subscription_id` and `renewal_date` are all NOT NULL, so a row
-  exists only once a user actually pays. It is empty until then, and that is
-  correct, not a bug. Read it with `getStripeSubscription()`; a `null`
-  result means "not a paying subscriber", a normal state.
-- `subscriptions` is service_role-only: client code may `SELECT` it, never
-  write to it (no INSERT/UPDATE/DELETE policy exists, and the grants are
-  revoked for `authenticated`). Neither `profiles` tier columns nor
-  `subscriptions` are writable by `authenticated`.
+- **Billing (migration 85, docs/Payments.md section 11).** Stripe is the
+  one source of truth; Sorrel keeps a copy. `profiles.subscription_plan`/
+  `subscription_status`, `getPlan()` and `getStripeSubscription()` are
+  retired. Tables: `billing_customers`, `subscriptions` (keyed by
+  `stripe_subscription_id`, at most one live per user), `billing_emails`
+  (queue and log, each email once), `billing_consents` -- users SELECT
+  their own, nobody writes them but the functions below; `stripe_events`
+  and `billing_launch` are operator-only.
+  - **Access is ONE rule:** `billing_access_state(uid, now)` -- beta,
+    subscribed (trialing/active/past_due), launch_window, ended,
+    needs_plan. `has_access()` and `billing_status()` read it; the app
+    reads `getBillingStatus()` (`lib/db/billing.ts`) and `hasAccess()` /
+    `billingRedirect()` (`lib/billing.ts`). Never restate it.
+  - **Without access, writes are refused in the database:** RESTRICTIVE
+    insert/update/delete policies on `has_access()`, and the
+    statement-level guard trigger `refuse_write_without_access()` on
+    every user-data table (that's the check in every writing definer
+    function). A new user-data table gets both, in the same migration.
+    Reads of their own rows stay open (the export). The proxy sends the
+    account to `/billing/ended`; never put the check in
+    `apply_user_timezone()`.
+  - **The launch switch** is `billing_launch.live_at`, per project, set
+    by Matt with SQL; null = beta, everyone free, nothing reaches Stripe.
+  - **The webhook is the only writer**, `app/api/stripe/webhook/route.ts`,
+    with `SUPABASE_SECRET_KEY` -- the one use of the secret key in app
+    code (ruling 1). That role can only EXECUTE the SECURITY DEFINER
+    `billing_*` functions; it holds no privilege on any table. Never use
+    the key anywhere else, and never grant it a table.
+  - **Deletion is one path:** `delete_user_data(uid)`, called by
+    `delete_own_account()` and the 12-month lapsed-data job alike. Before
+    it, `deleteAccountAction` cancels any Stripe subscription immediately
+    and voids open invoices; if that fails, nothing is deleted.
 - Username login resolves server-side only (`email_for_username()` is
   `service_role`-only). The app has no username login yet, and signup
   collects no username. This is the rule for when it's built.
@@ -795,8 +815,7 @@ recorded in docs/supabase-config.md.
 - Never aggregate money in JavaScript. Use the v_* views, or sum
   signed_amount(amount, transaction_type) in SQL.
 - profiles: SELECT plus UPDATE on only first_name, last_name, username,
-  phone, preferred_name, lastlogin, updated_at. Nothing else is writable —
-  subscription_plan and subscription_status included.
+  phone, preferred_name, lastlogin, updated_at. Nothing else is writable.
 - Never display a user's name or email ad hoc — resolve it through
   `lib/displayName.ts` (greeting vs sidebar identity). The full email is
   shown only in Settings.
@@ -853,12 +872,11 @@ recorded in docs/supabase-config.md.
   standing amounts most months carry.
 - "First login" is decided when the session starts (`lib/auth/firstSession.ts`),
   never from `lastlogin`, which `record_login()` stamps on every request.
-- Tier is profiles.subscription_plan / subscription_status, via getPlan().
-  subscriptions is a separate table of Stripe billing records, read via
-  getStripeSubscription(); it is empty until a user pays and null there
-  means "not a paying subscriber", not an error.
-- subscriptions: read-only for users. Billing state is service_role only.
-- Never use the service role key in application code.
+- Billing state is read with `getBillingStatus()`; it is written only by
+  the webhook's `billing_*` functions (see Backend contract, "Billing").
+- Never use the service role key in application code, with ONE
+  exception: `app/api/stripe/webhook/route.ts`, whose key can only
+  execute `billing_*` functions (ruling 1). Nothing wider.
 - Cross-user isolation is asserted by `docs/rls-isolation-test.sql` (two
   throwaway users, one transaction, rolled back). Run it after any change to
   tables, views, grants, policies or functions. There is no in-app test

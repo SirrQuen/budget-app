@@ -75,8 +75,6 @@ export const TABLE_SPECS: readonly TableSpec[] = [
       text("username"),
       text("phone"),
       raw("invite_code"),
-      raw("subscription_plan"),
-      raw("subscription_status"),
       raw("lastlogin"),
       raw("created_at"),
       raw("updated_at"),
@@ -317,7 +315,7 @@ its first row means you have nothing of that kind yet.
 THE FILES
 
 profile.csv
-  Your sign-in email, your names, your invite code and your plan.
+  Your sign-in email, your names and your invite code.
 
 transactions.csv
   Every transaction. "amount" is always positive; "type" says whether it's
@@ -372,8 +370,9 @@ READING THE FILES
 NOT IN THIS DOWNLOAD
 
 Records Sorrel keeps to work, such as your import history, your answers to
-"is this the same bill?" and the days you opened Sorrel, and anything else
-not listed above. Email hello@mysorrel.com and we'll send it.
+"is this the same bill?", the days you opened Sorrel and your subscription's
+billing record (your invoices are in Settings > Billing > Manage billing),
+and anything else not listed above. Email hello@mysorrel.com and we'll send it.
 `.replace(/\n/g, EOL)
   );
 }

@@ -176,3 +176,68 @@ test("a POST that isn't a Server Action keeps the plain redirect", async (t) => 
   assert.equal(new URL(res.headers.get("location")!).pathname, "/login");
   assert.equal(res.headers.get("x-action-redirect"), null);
 });
+
+// Billing (docs/Payments.md section 7, migration 85). The proxy reads the
+// state billing_status() returns and sends an account without access to
+// the one page it can use. Auth answers with a user; the RPC with a state.
+function billingFetch(state: string | "error"): typeof globalThis.fetch {
+  return async (input) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.includes("/rest/v1/rpc/billing_status")) {
+      if (state === "error") {
+        return new Response(JSON.stringify({ code: "XX000", message: "boom" }), {
+          status: 500,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify([{ state }]), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({ id: "user-1", aud: "authenticated" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+}
+
+test("billing ended: every app page goes to /billing/ended; it, enroll and the export stay open", async (t) => {
+  quiet(t);
+  stubFetch(t, billingFetch("ended"));
+  for (const pathname of ["/dashboard", "/transactions", "/settings", "/transactions/export"]) {
+    const res = await updateSession(request(pathname, true));
+    assert.equal(res.status, 307, pathname);
+    assert.equal(new URL(res.headers.get("location")!).pathname, "/billing/ended", pathname);
+  }
+  for (const pathname of ["/billing/ended", "/billing/enroll", "/settings/export/all", "/privacy", "/terms"]) {
+    assert.equal(passedThrough(await updateSession(request(pathname, true))), true, pathname);
+  }
+});
+
+test("billing ended: a save from an app page lands on /billing/ended, never runs", async (t) => {
+  quiet(t);
+  stubFetch(t, billingFetch("ended"));
+  const res = await updateSession(actionRequest("/transactions", true));
+  assert.equal(res.status, 403);
+  assert.equal(res.headers.get("location"), null);
+  assert.equal(res.headers.get("x-action-redirect"), "/billing/ended;replace");
+  // The ended page's own actions (delete, sign out, portal) go through.
+  assert.equal(passedThrough(await updateSession(actionRequest("/billing/ended", true))), true);
+});
+
+test("billing: a new account with no plan goes to choose one; access passes through", async (t) => {
+  quiet(t);
+  stubFetch(t, billingFetch("needs_plan"));
+  const res = await updateSession(request("/dashboard", true));
+  assert.equal(new URL(res.headers.get("location")!).pathname, "/billing/enroll");
+  t.mock.restoreAll();
+  quiet(t);
+  stubFetch(t, billingFetch("subscribed"));
+  assert.equal(passedThrough(await updateSession(request("/dashboard", true))), true);
+  const ended = await updateSession(request("/billing/ended", true));
+  assert.equal(new URL(ended.headers.get("location")!).pathname, "/dashboard");
+});
+
+test("billing state unreadable: the request goes through (the database still refuses writes)", async (t) => {
+  quiet(t);
+  stubFetch(t, billingFetch("error"));
+  assert.equal(passedThrough(await updateSession(request("/dashboard", true))), true);
+});

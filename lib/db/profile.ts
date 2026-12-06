@@ -7,14 +7,12 @@ import { describeReadError, describeWriteError, logDbError, sessionUserId } from
 
 type ProfileRow = Database["public"]["Tables"]["profiles"]["Row"];
 type ProfileUpdate = Database["public"]["Tables"]["profiles"]["Update"];
-type SubscriptionRow = Database["public"]["Tables"]["subscriptions"]["Row"];
 
 export type DbResult<T> = { data: T; error: null } | { data: null; error: string };
 
 // Only these columns have an UPDATE grant (see CLAUDE.md "Data layer
-// rules"). id/created_at/subscription_plan/subscription_status are owned
-// by handle_new_user() and the service-role billing sync -- an UPDATE
-// touching any of them fails with a bare permission-denied error, so this
+// rules"). id/created_at/invite_code are owned by handle_new_user() --
+// an UPDATE touching any of them fails with a bare permission-denied error, so this
 // type is restricted at compile time rather than left to that runtime
 // surprise.
 export type UpdateProfilePatch = Pick<
@@ -179,69 +177,10 @@ export async function checkUsernameAvailable(
   return { data, error: null };
 }
 
-export type Plan = {
-  /** 'Free' | 'Pro' | 'Premium', or null before handle_new_user() / the
-   *  billing sync has set one. Treat null as Free. */
-  plan: string | null;
-  /** 'Active' | 'Trialing' | 'PastDue' | 'Canceled' | 'Incomplete', or null. */
-  status: string | null;
-};
-
-// The user's tier. It lives on profiles (subscription_plan /
-// subscription_status), written by handle_new_user() at signup and by the
-// service-role billing sync thereafter -- never by the client. This is the
-// function the app uses to gate features by plan.
-//
-// Not to be confused with getStripeSubscription() below: that reads the
-// subscriptions table, which holds Stripe billing records only and is empty
-// until a user actually pays.
-export async function getPlan(): Promise<DbResult<Plan>> {
-  const supabase = await createClient();
-
-  // One row per user, scoped by RLS to id = auth.uid() (see getProfile).
-  // .single(): a missing profile row is a genuine error, not an empty state.
-  const { data, error } = await supabase
-    .from("profiles")
-    .select("subscription_plan, subscription_status")
-    .single();
-
-  if (error) {
-    return { data: null, error: describeReadError(error, "subscription") };
-  }
-
-  return {
-    data: { plan: data.subscription_plan, status: data.subscription_status },
-    error: null,
-  };
-}
-
-// Reads the subscriptions table, which stores Stripe billing records only:
-// stripe_customer_id, stripe_subscription_id and renewal_date are all NOT
-// NULL, so a row can exist only once a user has a real Stripe subscription.
-//
-// A null result means "not a paying subscriber" -- a normal, expected state,
-// not an error. The table has zero rows until someone pays; that is correct.
-// For the user's tier, call getPlan() instead.
-//
-// Read-only by design: subscriptions has no INSERT/UPDATE/DELETE policy for
-// `authenticated`, and those grants are revoked -- billing state is written
-// only by the service-role webhook handler. Do not add a write function here.
-//
-// maybeSingle(), not single(): the no-row case is normal, so .single() would
-// wrongly surface PGRST116 as an error.
-export async function getStripeSubscription(): Promise<
-  DbResult<SubscriptionRow | null>
-> {
-  const supabase = await createClient();
-
-  const { data, error } = await supabase.from("subscriptions").select("*").maybeSingle();
-
-  if (error) {
-    return { data: null, error: describeReadError(error, "subscription") };
-  }
-
-  return { data, error: null };
-}
+// Billing (tier, subscription) is not on profiles: profiles.subscription_plan
+// and subscription_status were retired by migration 85, with getPlan() and
+// getStripeSubscription(). Stripe is the source of truth; read the
+// caller's state with getBillingStatus() (lib/db/billing.ts).
 
 export type AccountDeletionSummary = {
   accounts: number;

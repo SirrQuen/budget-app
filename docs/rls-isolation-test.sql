@@ -61,6 +61,13 @@
 --                 its check constraints refuse any code off the list;
 --                 where-you-heard is required and a friend's invite code
 --                 is stored as typed, never checked (migration 84)
+--   2r Billing (migration 85): billing_launch and stripe_events are
+--                 operator-only; service_role holds no privilege on any
+--                 billing table (only billing_* EXECUTE); an ended account
+--                 can't write through PostgREST or a definer function but
+--                 still reads its own rows; billing_status() and
+--                 record_checkout_consent() as B touch only B's rows.
+--                 docs/billing-test.sql covers the behaviour.
 --   2q Founding 50 (migration 84): founding_places is operator-only;
 --                 profiles.invite_code isn't user-updatable; the five
 --                 functions' definer settings; submit_beta_survey() and
@@ -324,10 +331,18 @@ begin
             (select t.id from public.transactions t
               where t.userid = uid and t.description = 'RLS ' || u || ' dated ahead'));
 
-    insert into public.subscriptions (id, userid, stripe_customer_id, stripe_subscription_id,
-                                      plan, status, renewal_date)
-    values (pg_temp.fx(u || '_sub'), uid, 'cus_rls_' || u, 'sub_rls_' || u, 'Pro', 'Active',
-            current_date + 30);
+    -- Billing (migration 85), written as the table owner: the app can only
+    -- write these through the webhook's billing_* functions and
+    -- record_checkout_consent(). An active subscription each, so A and B
+    -- have access whatever billing_launch.live_at is on this project.
+    insert into public.billing_customers (userid, stripe_customer_id) values (uid, 'cus_rls' || u);
+    insert into public.subscriptions (stripe_subscription_id, userid, stripe_customer_id, status, plan,
+                                      amount, current_period_end, last_event_created)
+    values ('sub_rls' || u, uid, 'cus_rls' || u, 'active', 'monthly', 6.99, now() + interval '30 days', now());
+    insert into public.billing_emails (userid, kind, ref, payload)
+    values (uid, 'enrolled', 'sub_rls' || u, '{}'::jsonb);
+    insert into public.billing_consents (userid, checkout_session_id, plan, wording_version, wording, shown)
+    values (uid, 'cs_test_rls' || u, 'monthly', 'rls', 'I agree', '{}'::jsonb);
   end loop;
 end
 $$;
@@ -390,6 +405,10 @@ begin
       ('1 reads', 'same_bill_answers',      format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'settings',               format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'subscriptions',          format('userid = %L', a),                            format('userid <> %L', b)),
+      -- Migration 85.
+      ('1 reads', 'billing_customers',      format('userid = %L', a),                            format('userid <> %L', b)),
+      ('1 reads', 'billing_emails',         format('userid = %L', a),                            format('userid <> %L', b)),
+      ('1 reads', 'billing_consents',       format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'transactions',           format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'transfer_conversions',   format('userid = %L', a),                            format('userid <> %L', b)),
       -- Migration 84.
@@ -470,7 +489,11 @@ begin
       ('recurring_transactions', 'id', pg_temp.fx('A_recur'),    pg_temp.fx('B_recur'),    'userid', 'description = ''rls-b-was-here'''),
       ('same_bill_answers',      'id', pg_temp.fx('A_sba'),      pg_temp.fx('B_sba'),      'userid', 'occurrence_due_date = current_date'),
       ('settings',               'id', pg_temp.fx('A_settings'), pg_temp.fx('B_settings'), 'userid', 'currency = ''XXX'''),
-      ('subscriptions',          'id', pg_temp.fx('A_sub'),      pg_temp.fx('B_sub'),      'userid', 'plan = ''Premium'''),
+      -- Migration 85: no write grant at all; one row per user, keyed by userid.
+      ('subscriptions',          'userid', a,                    b,                        'userid', 'status = ''active'', amount = 0'),
+      ('billing_customers',      'userid', a,                    b,                        'userid', 'created_at = now()'),
+      ('billing_emails',         'userid', a,                    b,                        'userid', 'last_status = ''rls'''),
+      ('billing_consents',       'userid', a,                    b,                        'userid', 'wording = ''rls'''),
       ('transactions',           'id', pg_temp.fx('A_txn'),      pg_temp.fx('B_txn'),      'userid', 'description = ''rls-b-was-here'''),
       ('transfer_conversions',   'id', pg_temp.fx('A_xconv'),    pg_temp.fx('B_xconv'),    'userid', 'transfer_group_id = gen_random_uuid()'),
       -- Migration 84: no write grant at all; one row per user, keyed by userid.
@@ -532,7 +555,10 @@ begin
       ('recurring_transactions', format('insert into public.recurring_transactions (userid, accountid, categoryid, description, amount, frequency, next_run_date, next_due_date) values (%L, %L, %L, ''rls'', 1, ''Monthly'', current_date + 5, current_date + 5)', a, pg_temp.fx('B_acct'), pg_temp.fx('B_rent'))),
       ('same_bill_answers',      format('insert into public.same_bill_answers (userid, recurringid, transactionid, answer, occurrence_due_date) values (%L, %L, %L, ''different'', current_date)', a, pg_temp.fx('B_recur'), pg_temp.fx('B_txn'))),
       ('settings',               format('insert into public.settings (userid) values (%L)', a)),
-      ('subscriptions',          format('insert into public.subscriptions (userid, stripe_customer_id, stripe_subscription_id, renewal_date) values (%L, ''cus_x'', ''sub_x'', current_date)', a)),
+      ('subscriptions',          format('insert into public.subscriptions (stripe_subscription_id, userid, stripe_customer_id, status, plan, amount, last_event_created) values (''sub_rlsx'', %L, ''cus_rlsx'', ''active'', ''annual'', 0, now())', a)),
+      ('billing_customers',      format('insert into public.billing_customers (userid, stripe_customer_id) values (%L, ''cus_rlsx'')', a)),
+      ('billing_emails',         format('insert into public.billing_emails (userid, kind, ref) values (%L, ''enrolled'', ''rlsx'')', a)),
+      ('billing_consents',       format('insert into public.billing_consents (userid, checkout_session_id, plan, wording_version, wording, shown) values (%L, ''cs_test_rlsx'', ''monthly'', ''v'', ''w'', ''{}'')', a)),
       ('transactions',           format('insert into public.transactions (userid, accountid, categoryid, description, amount, transaction_type, transaction_date) values (%L, %L, %L, ''rls'', 1, ''Expense'', current_date)', a, pg_temp.fx('B_acct'), pg_temp.fx('B_groceries'))),
       ('transfer_conversions',   format('insert into public.transfer_conversions (userid, transfer_group_id, source_transactionid, source_prior_categoryid, created_transactionid) values (%L, gen_random_uuid(), %L, %L, %L)', a, pg_temp.fx('B_txn'), pg_temp.fx('B_groceries'), pg_temp.fx('B_txn'))),
       ('user_activity_days',     format('insert into public.user_activity_days (userid, day) values (%L, current_date - 3)', a)),
@@ -1857,6 +1883,126 @@ $$;
 
 
 -- ---------------------------------------------------------------------
+-- 2r -- Billing (migration 85)
+--
+-- billing_launch and stripe_events are operator-only, like 2n. The
+-- webhook's role, service_role, holds NO privilege on any billing table
+-- (ruling 1): it can only execute the billing_* functions (2d).
+--
+-- Ended accounts (ruling 3): B's subscription is ended and billing made
+-- live, inside this transaction. B's writes are refused through
+-- PostgREST (the restrictive policies) and through a SECURITY DEFINER
+-- function (the guard trigger); B still reads B's own rows; A, still
+-- subscribed, is untouched. Then B is put back.
+-- ---------------------------------------------------------------------
+do $$
+declare
+  a uuid := pg_temp.fx('A');
+  b uuid := pg_temp.fx('B');
+  v_rel    text;
+  v_role   text;
+  v_priv   text;
+  v_has    boolean;
+  v_want   boolean;
+  v_n      bigint;
+  v_try    record;
+  v_txt    text;
+  v_sub    text;
+  v_live   timestamptz;
+  v_before text;
+begin
+  foreach v_rel in array array['billing_launch', 'stripe_events'] loop
+    select c.relrowsecurity into v_has from pg_class c where c.oid = ('public.' || v_rel)::regclass;
+    perform pg_temp.rec('2r billing', v_rel, 'RLS enabled', 'true', coalesce(v_has::text, 'null'), v_has is true);
+    select count(*) into v_n from pg_policy where polrelid = ('public.' || v_rel)::regclass;
+    perform pg_temp.rec('2r billing', v_rel, 'policies', '0', v_n::text, v_n = 0);
+  end loop;
+
+  -- Only authenticated SELECT on the four user tables; nothing else, for
+  -- anyone -- service_role included.
+  foreach v_rel in array array['billing_launch', 'stripe_events', 'billing_customers', 'subscriptions',
+                               'billing_emails', 'billing_consents'] loop
+    foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
+      foreach v_priv in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] loop
+        v_has := has_table_privilege(v_role, 'public.' || v_rel, v_priv);
+        v_want := v_role = 'authenticated' and v_priv = 'SELECT'
+                  and v_rel in ('billing_customers', 'subscriptions', 'billing_emails', 'billing_consents');
+        perform pg_temp.rec('2r billing', v_rel, v_role || ' ' || v_priv || ' granted',
+          v_want::text, v_has::text, v_has = v_want);
+      end loop;
+    end loop;
+  end loop;
+
+  -- billing_status() as each user: their own subscription, never the other's.
+  foreach v_txt in array array['A', 'B'] loop
+    perform pg_temp.become(pg_temp.fx(v_txt));
+    select s.stripe_subscription_id into v_sub from public.billing_status() s;
+    perform pg_temp.unbecome();
+    perform pg_temp.rec('2r billing', 'billing_status()', v_txt || ' sees own subscription',
+      'sub_rls' || v_txt, coalesce(v_sub, 'null'), v_sub = 'sub_rls' || v_txt);
+  end loop;
+
+  -- record_checkout_consent() as B: one row, B's.
+  select * into v_try from pg_temp.try_as(b,
+    'select public.record_checkout_consent(''cs_test_rlsb2'', ''annual'', ''v'', ''I agree'', ''{}''::jsonb)');
+  select count(*) into v_n from public.billing_consents where checkout_session_id = 'cs_test_rlsb2' and userid = b;
+  perform pg_temp.rec('2r billing', 'record_checkout_consent()', 'as B: writes one row, B''s',
+    'no error, 1 row', coalesce(v_try.state || ': ' || v_try.msg, 'no error') || ', ' || v_n || ' row',
+    v_try.state is null and v_n = 1);
+
+  -- Ended: billing live 40 days ago, B's subscription over.
+  select l.live_at into v_live from public.billing_launch l where l.id;
+  update public.billing_launch set live_at = now() - interval '40 days' where id;
+  update public.subscriptions set status = 'canceled', ended_at = now(), canceled_at = now() where userid = b;
+
+  perform pg_temp.rec('2r billing', 'billing_access_state()', 'B ended, A subscribed',
+    'ended subscribed', public.billing_access_state(b, now()) || ' ' || public.billing_access_state(a, now()),
+    public.billing_access_state(b, now()) = 'ended' and public.billing_access_state(a, now()) = 'subscribed');
+
+  -- PostgREST write: the restrictive INSERT policy.
+  select * into v_try from pg_temp.try_as(b, format(
+    'insert into public.transactions (userid, accountid, categoryid, description, amount, transaction_type, transaction_date) values (%L, %L, %L, ''rls ended'', 1, ''Expense'', current_date)',
+    b, pg_temp.fx('B_acct'), pg_temp.fx('B_groceries')));
+  perform pg_temp.rec('2r billing', 'transactions', 'ended B INSERTs own row', 'rejected 42501',
+    coalesce(v_try.state || ': ' || v_try.msg, 'ACCEPTED'), v_try.state = '42501');
+
+  -- PostgREST update: refused, the row intact.
+  v_before := pg_temp.row_hash('accounts', 'id', pg_temp.fx('B_acct'));
+  select * into v_try from pg_temp.try_as(b, format(
+    'update public.accounts set account_name = ''rls ended'' where id = %L', pg_temp.fx('B_acct')));
+  perform pg_temp.rec('2r billing', 'accounts', 'ended B UPDATEs own row', '0 rows or 42501; row intact',
+    coalesce(v_try.n::text || ' rows', v_try.state || ': ' || v_try.msg),
+    (v_try.n = 0 or v_try.state = '42501') and v_before = pg_temp.row_hash('accounts', 'id', pg_temp.fx('B_acct')));
+
+  -- A definer function: the guard trigger.
+  select * into v_try from pg_temp.try_as(b, 'select public.record_day_opened()');
+  perform pg_temp.rec('2r billing', 'record_day_opened()', 'ended B calls a writing definer function',
+    'rejected 42501 no_access', coalesce(v_try.state || ': ' || v_try.msg, 'ACCEPTED'),
+    v_try.state = '42501' and v_try.msg like 'no_access%');
+  select * into v_try from pg_temp.try_as(b, format(
+    'select public.clear_different_bill(%L, %L)', pg_temp.fx('B_recur'), pg_temp.fx('B_txn')));
+  perform pg_temp.rec('2r billing', 'clear_different_bill()', 'ended B calls a writing definer function',
+    'rejected 42501 no_access', coalesce(v_try.state || ': ' || v_try.msg, 'ACCEPTED'),
+    v_try.state = '42501' and v_try.msg like 'no_access%');
+
+  -- Reads stay open: the same rows the export gives them.
+  v_n := pg_temp.count_as(b, format('select count(*) from public.transactions where userid = %L', b));
+  perform pg_temp.rec('2r billing', 'transactions', 'ended B reads own rows', '> 0', v_n::text, v_n > 0);
+
+  -- A, subscribed, still writes.
+  select * into v_try from pg_temp.try_as(a, format(
+    'update public.accounts set account_name = account_name where id = %L', pg_temp.fx('A_acct')));
+  perform pg_temp.rec('2r billing', 'accounts', 'control: subscribed A UPDATEs own row', '1 row',
+    coalesce(v_try.n::text || ' rows', v_try.state || ': ' || v_try.msg), v_try.n = 1);
+
+  -- Put B back.
+  update public.subscriptions set status = 'active', ended_at = null, canceled_at = null where userid = b;
+  update public.billing_launch set live_at = v_live where id;
+end
+$$;
+
+
+-- ---------------------------------------------------------------------
 -- 5 Coverage
 --
 -- Fails when a migration adds a table or view this file doesn't test.
@@ -1893,6 +2039,9 @@ begin
         when r.relname = 'founding_places'
              and exists (select 1 from rls_results where section = '2q founding 50' and object = r.relname)
           then 'tested in 2q' || case when not r.relrowsecurity then ', but RLS DISABLED' else '' end
+        when r.relname in ('billing_launch', 'stripe_events')
+             and exists (select 1 from rls_results where section = '2r billing' and object = r.relname)
+          then 'tested in 2r' || case when not r.relrowsecurity then ', but RLS DISABLED' else '' end
         when r.relname in (select object from rls_results where section in ('1 reads', '2 views'))
           then 'tested' || case when r.relkind in ('r', 'p') and not r.relrowsecurity then ', but RLS DISABLED' else '' end
         else 'NOT TESTED'
@@ -1908,6 +2057,8 @@ begin
             and exists (select 1 from rls_results where section = '2n signup alerts' and object = r.relname))
         or (r.relname = 'founding_places' and r.relrowsecurity
             and exists (select 1 from rls_results where section = '2q founding 50' and object = r.relname))
+        or (r.relname in ('billing_launch', 'stripe_events') and r.relrowsecurity
+            and exists (select 1 from rls_results where section = '2r billing' and object = r.relname))
         or (r.relname in (select object from rls_results where section in ('1 reads', '2 views'))
             and (r.relkind not in ('r', 'p') or r.relrowsecurity)));
   end loop;
@@ -2153,6 +2304,66 @@ begin
       -- calls this; it answered "is this username taken?" for anyone.
       ('public.username_is_available(text)',                     'anon',          false),
       ('public.username_is_available(text)',                     'authenticated', false),
+      -- Billing (migration 85). The webhook's billing_* functions: service
+      -- role only (ruling 1). What the app calls: signed in only. The rule,
+      -- the jobs, deletion and the guard trigger: closed to every role.
+      ('public.billing_begin_event(text,text,timestamptz)',      'anon',          false),
+      ('public.billing_begin_event(text,text,timestamptz)',      'authenticated', false),
+      ('public.billing_begin_event(text,text,timestamptz)',      'service_role',  true),
+      ('public.billing_finish_event(text,text)',                 'anon',          false),
+      ('public.billing_finish_event(text,text)',                 'authenticated', false),
+      ('public.billing_finish_event(text,text)',                 'service_role',  true),
+      ('public.billing_link_customer(uuid,text)',                'anon',          false),
+      ('public.billing_link_customer(uuid,text)',                'authenticated', false),
+      ('public.billing_link_customer(uuid,text)',                'service_role',  true),
+      ('public.billing_sync_subscription(uuid,text,text,text,text,numeric,timestamptz,timestamptz,boolean,timestamptz,timestamptz,timestamptz,timestamptz)', 'anon', false),
+      ('public.billing_sync_subscription(uuid,text,text,text,text,numeric,timestamptz,timestamptz,boolean,timestamptz,timestamptz,timestamptz,timestamptz)', 'authenticated', false),
+      ('public.billing_sync_subscription(uuid,text,text,text,text,numeric,timestamptz,timestamptz,boolean,timestamptz,timestamptz,timestamptz,timestamptz)', 'service_role', true),
+      ('public.billing_invoice_event(text,boolean,timestamptz)', 'anon',          false),
+      ('public.billing_invoice_event(text,boolean,timestamptz)', 'authenticated', false),
+      ('public.billing_invoice_event(text,boolean,timestamptz)', 'service_role',  true),
+      ('public.billing_dispute_alert(text,numeric)',             'anon',          false),
+      ('public.billing_dispute_alert(text,numeric)',             'authenticated', false),
+      ('public.billing_dispute_alert(text,numeric)',             'service_role',  true),
+      ('public.has_access()',                                    'anon',          false),
+      ('public.has_access()',                                    'authenticated', true),
+      ('public.has_access()',                                    'service_role',  false),
+      ('public.billing_status()',                                'anon',          false),
+      ('public.billing_status()',                                'authenticated', true),
+      ('public.billing_status()',                                'service_role',  false),
+      ('public.record_checkout_consent(text,text,text,text,jsonb)', 'anon',       false),
+      ('public.record_checkout_consent(text,text,text,text,jsonb)', 'authenticated', true),
+      ('public.record_checkout_consent(text,text,text,text,jsonb)', 'service_role', false),
+      ('public.delete_user_data(uuid)',                          'anon',          false),
+      ('public.delete_user_data(uuid)',                          'authenticated', false),
+      ('public.delete_user_data(uuid)',                          'service_role',  false),
+      ('public.billing_access_state(uuid,timestamptz)',          'anon',          false),
+      ('public.billing_access_state(uuid,timestamptz)',          'authenticated', false),
+      ('public.billing_access_state(uuid,timestamptz)',          'service_role',  false),
+      ('public.billing_access_ended_at(uuid,timestamptz)',       'anon',          false),
+      ('public.billing_access_ended_at(uuid,timestamptz)',       'authenticated', false),
+      ('public.billing_deletion_day(uuid,timestamptz)',          'anon',          false),
+      ('public.billing_deletion_day(uuid,timestamptz)',          'authenticated', false),
+      ('public.billing_launch_window_days()',                    'anon',          false),
+      ('public.billing_launch_window_days()',                    'authenticated', false),
+      ('public.billing_email_text(text,jsonb,text)',             'anon',          false),
+      ('public.billing_email_text(text,jsonb,text)',             'authenticated', false),
+      ('public.billing_daily_run(timestamptz)',                  'anon',          false),
+      ('public.billing_daily_run(timestamptz)',                  'authenticated', false),
+      ('public.billing_daily_run(timestamptz)',                  'service_role',  false),
+      ('public.billing_daily(timestamptz)',                      'anon',          false),
+      ('public.billing_daily(timestamptz)',                      'authenticated', false),
+      ('public.billing_daily(timestamptz)',                      'service_role',  false),
+      ('public.billing_emails_run(timestamptz,text,text,text)',  'anon',          false),
+      ('public.billing_emails_run(timestamptz,text,text,text)',  'authenticated', false),
+      ('public.billing_emails_run(timestamptz,text,text,text)',  'service_role',  false),
+      ('public.billing_emails_settle(bigint,integer,boolean,text,timestamptz)', 'anon', false),
+      ('public.billing_emails_settle(bigint,integer,boolean,text,timestamptz)', 'authenticated', false),
+      ('public.send_billing_emails(timestamptz)',                'anon',          false),
+      ('public.send_billing_emails(timestamptz)',                'authenticated', false),
+      ('public.send_billing_emails(timestamptz)',                'service_role',  false),
+      ('public.refuse_write_without_access()',                   'anon',          false),
+      ('public.refuse_write_without_access()',                   'authenticated', false),
       -- Deliberately anon: the pre-request hook runs on every request
       -- (migration 42) -- losing this takes the API down.
       ('public.apply_user_timezone()',                           'anon',          true),
@@ -2824,7 +3035,7 @@ with expected_sections(s) as (
   select unnest(array['1 reads', '2 views', '2c money functions', '2d function grants',
                       '2e waitlist', '2f definer writes', '2g same-bill answers',
                       '2h import', '2i goal links', '2j card goals', '2k month story',
-                      '2l goal pace', '2m beta applications', '2n signup alerts', '2o turn into transfer', '2p card breakdown', '2q founding 50', '3 writes', '4 cross-tenant refs', '5 coverage',
+                      '2l goal pace', '2m beta applications', '2n signup alerts', '2o turn into transfer', '2p card breakdown', '2q founding 50', '2r billing', '3 writes', '4 cross-tenant refs', '5 coverage',
                       '6 same-user writes', '7 trigger oracles', '8 composite FKs'])
 ),
 tally as (

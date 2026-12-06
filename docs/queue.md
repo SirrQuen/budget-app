@@ -5,7 +5,7 @@ lives in its findings entry (docs/phase-7-findings.md) or spec. "Do this
 next" means editing this file. Launch blockers live in the findings'
 authoritative list, not here.
 
-Last updated 2026-12-01.
+Last updated 2026-12-05.
 
 ## Next
 
@@ -153,6 +153,15 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     moves, no new storage key: no tester note.
     Merged to main 2026-11-18 (`bc918b3`, fast-forward); deployed
     2026-11-18.
+23. **Payments.** Spec and branch order: docs/Payments.md, section 11
+    (ruled 2026-12-03): security updates (deployed), the full export
+    (deployed), **Build A**, then Build B. Build A committed on
+    `billing-build-a` 2026-12-05 -- migration 85, not pushed anywhere.
+    Before merge: Matt pushes 85 to sorrel-dev, the RLS and billing
+    test scripts pass, the Stripe test-clock verification runs, and the
+    tester note (docs/tester-notes/2026-12-05-billing-build-a.md) goes
+    out before deploy (ruling 11). The privacy and terms text waits for
+    the lawyer (section 9).
 
 ## Launch blockers still open
 

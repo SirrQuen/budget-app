@@ -5,7 +5,9 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { getAccountDeletionSummary, getProfile } from "@/lib/db/profile";
 import { requireUser } from "@/lib/auth/dal";
-import { getSafeToSpendWindowPref, getSafeToSpendCushion } from "@/lib/db/settings";
+import { getSafeToSpendWindowPref, getSafeToSpendCushion, getTimeZone } from "@/lib/db/settings";
+import { getBillingStatus } from "@/lib/db/billing";
+import { deletionWithSubscriptionText } from "@/lib/billing";
 import { getIncomeSchedules, paycheckState } from "@/lib/db/dashboard";
 import { DeleteAccountSection } from "./DeleteAccountSection";
 import { SafeToSpendWindowToggle } from "./SafeToSpendWindowToggle";
@@ -13,6 +15,7 @@ import { VisitorsToggle } from "./VisitorsToggle";
 import { SafeToSpendCushionForm } from "./SafeToSpendCushionForm";
 import { ProfileForm } from "./ProfileForm";
 import { ImportsSection } from "./ImportsSection";
+import { BillingSection } from "./BillingSection";
 import { Wordmark } from "@/components/Wordmark";
 import { SettingsFooter } from "@/components/footer/SettingsFooter";
 import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal";
@@ -40,13 +43,15 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
   // that resolution has to happen -- getIncomeSchedules() is cache()'d,
   // so this doesn't cost a second query if getSafeToSpend() already ran
   // this request.
-  const [windowPref, income, cushion, user, profile] = await Promise.all([
+  const [windowPref, income, cushion, user, profile, billing, timeZone] = await Promise.all([
     getSafeToSpendWindowPref(),
     getIncomeSchedules(),
     getSafeToSpendCushion(),
     // cache()d -- the layout already resolved it for this request.
     requireUser(),
     getProfile(),
+    getBillingStatus(),
+    getTimeZone(),
   ]);
   const resolvedWindowPref = windowPref ?? (income.data?.soonest ? "next_payday" : "end_of_month");
   // Why the fallback is or isn't in use. A failed read (already logged by
@@ -198,6 +203,8 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         </div>
       </section>
 
+      <BillingSection status={billing.data} timeZone={timeZone} />
+
       <ImportsSection />
 
       <section
@@ -232,7 +239,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
 
       {/* Last, below everything else. Always rendered -- summary is null if
           the count query failed, and the section handles that itself. */}
-      <DeleteAccountSection summary={summary.data} />
+      <DeleteAccountSection
+        summary={summary.data}
+        subscriptionNotice={deletionWithSubscriptionText(billing.data, timeZone)}
+      />
 
       <SettingsFooter />
     </div>

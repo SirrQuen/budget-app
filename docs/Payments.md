@@ -1,0 +1,551 @@
+# Payments: Stripe subscriptions and the Founding 50
+
+**Sorrel takes payments through Stripe, using these Stripe products:**
+- the hosted checkout page;
+- Stripe's subscription billing;
+- Stripe's customer portal.
+
+**Card numbers never touch Sorrel. Stripe is the record of who has paid. Sorrel keeps a small copy of each subscription's state, updated only by messages Stripe sends to Sorrel (webhooks).**
+
+This doc covers:
+1. prices;
+2. Matt's Stripe setup (step by step);
+3. the Founding 50 in Stripe;
+4. the enrollment screen;
+5. emails;
+6. how Sorrel learns about payments;
+7. access rules;
+8. cancelling and failed payments;
+9. policy and terms changes;
+10. the build, in three prompts.
+
+**Billing stays switched off until launch day** (`BILLING_LIVE_AT`, the same pattern as `foundingLive`). It's built and tested in Stripe's test mode against `sorrel-dev`. Production gets live keys only at launch.
+
+Nothing here is legal or tax advice. Before launch:
+- a subscription lawyer should review sections 4, 5, 8 and 9;
+- an accountant should advise on business setup and sales tax.
+
+---
+
+## 1 · Prices
+
+| Plan | Regular | Founding 50 |
+|---|---|---|
+| **Monthly** | **$6.99 / month** after a 14-day free trial | 3 months free, then **50% off the first 6 paid months** (about $3.50 each; the screen shows Stripe's exact figure), then $6.99 |
+| **Annual** | **$70 / year** after a 14-day free trial (save 17% vs $83.88) | 3 months free, then **$35 for the first year**, then $70 / year |
+
+**Stripe fees** at [2.9% + 30¢ plus 0.7% for Billing](https://stripe.com/en-us/billing/pricing) (US cards):
+
+| Payment | Stripe's fee | Sorrel keeps |
+|---|---|---|
+| $6.99 monthly | ≈ $0.55 | ≈ $6.44 |
+| $70 annual | ≈ $2.52 | ≈ $67.48 |
+| $3.50 founding monthly | ≈ $0.43 | ≈ $3.07 |
+| $35 founding annual | ≈ $1.56 | ≈ $33.44 |
+
+The fixed 30¢ is why annual plans keep more per dollar. The enrollment screen nudges gently toward annual, never pushily.
+
+### Matt's decisions (2026-12-02)
+
+1. **Regular users get a 14-day free trial,** with a card required up front.
+2. **Founding 50 members must claim their offer within 30 days of launch.** After that, it expires and they subscribe at regular prices. Update `docs/Founding-Gardeners.md` §2.2 from "e.g. 60 days" to **30 days**.
+3. **No refunds for partial periods.** Cancelling never cuts access short: the person keeps full access until the end of what they've paid for, or the end of their free trial. **Cancelling and deleting an account are separate actions** (section 7).
+4. **After a subscription ends and isn't renewed, there's no access to the app.** The one exception is the "Your subscription has ended" page (section 7), where the person can resubscribe, export their data or delete their account. They can still get to their own data.
+5. **Founding 50 members stay free until launch,** as promised.
+
+### Also decided: launch day for existing accounts
+
+When billing goes live, every existing account gets **30 days of full access** to subscribe. That's the same window the Founding 50 have to claim their offer. Each account gets email and in-app reminders at 14 days and 3 days before its window ends. After that, the normal rules apply. Nobody wakes up locked out on launch morning.
+
+### Also decided: data from lapsed accounts is kept for 12 months
+
+When a subscription ends and isn't renewed, the account's data is kept for **12 months after the end date**. That way, someone who comes back finds everything as they left it.
+
+- **Reminders:** we email them **30 days** before the data is deleted, and again **7 days** before.
+- **Resubscribing** at any point before deletion restores full access.
+- **Deletion** is done by a daily scheduled job (pg_cron), never during a page load. It uses the same deletion path as "Delete my account", so the data removed is exactly the same.
+- **What deletion does not touch:** Stripe's payment records, and any payment records Sorrel must keep for tax purposes.
+- **The emails are recorded once each,** so they can't repeat.
+
+---
+
+## 2 · Matt's Stripe setup (test mode first)
+
+Do these yourself, in the Stripe dashboard. Never paste a secret key into chat or into the repo.
+
+### Account
+
+1. Sign up at stripe.com with your business details. Stripe asks for identity verification and a bank account for payouts. Ask your accountant whether to sign up as a sole proprietor or set up an LLC first.
+2. **Turn on two-factor authentication** (Settings → Personal details → Security).
+3. **Public details** (Settings → Business → Public details):
+   - business name **Sorrel**;
+   - support email **hello@mysorrel.com**;
+   - website **mysorrel.com**;
+   - your terms and privacy URLs.
+4. **Statement descriptor:** **MYSORREL.COM**. This is what appears on people's card statements. Use something recognisable, because unrecognised charges become chargebacks.
+5. **Branding** (Settings → Branding): the Sorrel mark, the dark background and gold accent `#E8B44A`.
+
+### Work in a sandbox (test mode)
+
+6. Switch to a **sandbox** (Stripe's test environment). Do everything below there first. It uses fake cards like `4242 4242 4242 4242` and fake money.
+
+### Products and prices
+
+7. **Product catalog → Add product** "Sorrel" with two prices:
+   - Recurring, **$6.99 per month**, lookup key `sorrel_monthly`.
+   - Recurring, **$70 per year**, lookup key `sorrel_annual`.
+8. **Coupon** (Product catalog → Coupons): **one** coupon, `founding_half`: 50% off, duration **Forever**.
+
+   It's limited to the right number of payments by the founding schedule, not by the coupon itself (see the Phase 1 rulings). If you already made `founding_monthly` and `founding_annual`, archive them.
+
+   Never create a promotion code for either. Sorrel applies them on the server, only for verified Founding 50 members.
+
+### Billing settings (Settings → Billing)
+
+9. **Customer portal:**
+   - Allow: update payment method, view invoice history, **cancel subscription → at end of billing period**.
+   - Turn off: switching plans, for now.
+   - Optionally ask for a cancellation reason.
+   - Link your terms and privacy pages.
+10. **Subscriptions and emails:**
+    - **Turn on** the reminder email before a free trial ends.
+    - **Turn on** the emails about failed payments and expiring cards.
+    - **Turn on** upcoming renewal reminders for annual subscriptions, and set the timing to 30 days if offered.
+    - **Smart Retries: on**, retrying for up to **2 weeks**. After all retries fail, **cancel the subscription**.
+
+    The menu names may differ slightly. Tell Claude Code what you see.
+11. **Card updater:** leave it on. It updates saved cards automatically when banks reissue them.
+12. **Radar** (fraud screening) is on by default. Leave it on.
+13. **Stripe Tax:** leave it off for now and ask your accountant when Sorrel needs to collect sales tax.
+
+### Keys (Developers → API keys)
+
+14. **Publishable key** (`pk_test_…`): safe in the browser, as `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
+15. **Secret key:** create a **restricted key** instead of using the full secret key. Give it only the permissions Claude Code lists in Phase 1. Paste it yourself into `.env.local` and into Vercel's **Preview and Development** environment variables as `STRIPE_SECRET_KEY`. **It never gets the `NEXT_PUBLIC_` prefix, and it never goes in chat or the repo.**
+
+### Webhooks (how Stripe tells Sorrel what happened)
+
+16. **For local dev:** install the Stripe CLI. On Windows, download it from Stripe's docs or run `scoop install stripe`. Then:
+    ```
+    stripe login
+    stripe listen --forward-to localhost:3000/api/stripe/webhook
+    ```
+    It prints a `whsec_…` signing secret. Paste it into `.env.local` as `STRIPE_WEBHOOK_SECRET`.
+17. **For Vercel previews:** Developers → Webhooks → **Add endpoint**, using the preview URL plus `/api/stripe/webhook` and the event list from section 6. Put its signing secret in Vercel's Preview environment.
+18. **Live mode, at launch only:**
+    - repeat steps 7–13 in live mode;
+    - create a live restricted key;
+    - add a live webhook endpoint for `https://mysorrel.com/api/stripe/webhook`;
+    - put the live keys in Vercel's **Production** environment only.
+
+---
+
+## 3 · The Founding 50 in Stripe
+
+### 3.1 The founding schedule
+
+A Stripe gotcha: a "6 months" coupon starts counting **when it's applied**. If Sorrel attached it at sign-up, the 3 free months would use up half of it. So founding subscriptions use a **subscription schedule** with three phases:
+
+| Phase | Monthly plan | Annual plan |
+|---|---|---|
+| 1 · Free | 3 months, trial, $0 | 3 months, trial, $0 |
+| 2 · Founding discount | 6 monthly payments with `founding_half` | 1 annual payment with `founding_half` |
+| 3 · Regular | $6.99 / month from then on | $70 / year from then on |
+
+- **Phase 2 counts payments,** so the discount covers exactly the first 6 paid months (or the first paid year), as the policy says.
+- **Only the server attaches the founding coupon,** after checking the user's `founding_members` row. The browser never chooses a coupon.
+- **The claim window is 30 days after launch** (decision 2). Founding members who enroll after that get a regular subscription.
+
+### 3.2 Referral months
+
+Rules from `docs/Founding-Gardeners.md` §2.2:
+- A **referred customer** is a new Sorrel user who entered a Founding 50 member's invite code at sign-up.
+- **The referral qualifies** when the referred customer's subscription has **3 consecutive paid invoices**. Trial and $0 invoices don't count, and neither does a gap from cancelling.
+- **Rewards:**
+  - first qualifying referral: **2 free months each**;
+  - second: **1 free month each**;
+  - none after that.
+- **Both people must have an active subscription** when it qualifies. If the referred customer cancels or misses a payment before their third paid invoice, the referral never qualifies.
+- **Applying free months:**
+  - The months are **added to the end of the current period**: the next payment date moves later by N months, and nothing is charged in between.
+  - Free months **don't use up founding discount payments**. If the member is still in phase 2, the remaining discounted payments simply start later.
+  - Applying a reward must move the next payment date without charging, crediting or prorating anything.
+  - Phase 1 of the build reports which Stripe mechanism does that (extending a trial, or inserting a free phase into the schedule), and proves it with Stripe **test clocks**.
+- **Each reward is recorded once,** in Sorrel's own table, so a repeated webhook can never grant months twice.
+- **What the referred friend sees:** at sign-up, *"Your friend's code gives you free months after your third paid month: 2 if you're their first friend, 1 if you're their second."*
+
+### 3.3 Cancelling and the founding discount
+
+- Cancelling in the portal ends the subscription **at the end of the current period**. Until then the person can undo it, and nothing is lost.
+- **The founding discount is forfeited when the subscription actually ends** (`customer.subscription.deleted`). Sorrel records that, and never re-applies a founding coupon to that user.
+- Add this clarification to the terms (section 9): *"Canceling takes effect at the end of your current period. If you undo the cancellation before then, nothing is forfeited."*
+
+---
+
+## 4 · The enrollment screen (`/billing/enroll`)
+
+Reached from **Settings → Billing** and from a calm dashboard line once billing is live. **There are no pop-ups.**
+
+### Founding 50 member, monthly selected
+
+> **Claim your Founding 50 subscription**
+>
+> ( ) **Monthly**: $6.99 / month  (•) **Annual**: $70 / year · save 17%
+>
+> **What you'll pay**
+> - Today: **$0**
+> - 3 free months, until **March 5, 2027**
+> - Then **$3.50 / month** for your next 6 payments, until **September 2027**
+> - Then **$6.99 / month**
+>
+> We'll email you at least 7 days before your first payment. Cancel any time before **March 5, 2027** in Settings → Billing and you won't be charged.
+>
+> [ ] I agree that Sorrel will charge my card **$3.50 on March 5, 2027** and then as shown above until I cancel. I've read the [Founding 50 terms](/beta/terms) and [Terms of Service](/terms).
+>
+> **[ Continue to secure payment ]**   *Card details are handled by Stripe. Sorrel never sees your card number.*
+
+### Rules
+
+- **Every date and amount comes from Stripe's own preview** for that exact subscription, in the user's timezone. Nothing is computed by hand.
+- **The checkbox starts unticked,** and the button is disabled until it's ticked.
+- **Variants:**
+  - **Annual:** "Then **$35** for your first year (charged March 5, 2027), then **$70 / year**."
+  - **Regular users:** the same layout with their trial (if any) and regular price.
+- **Stripe's checkout page then:**
+  - shows its own summary of the trial and the price after it;
+  - requires the Terms of Service checkbox (Checkout's terms-consent option);
+  - collects the card.
+- **After checkout,** a "You're all set" page shows the same schedule and how to cancel.
+- **Settings → Billing** shows:
+  - the plan;
+  - the next payment date and amount;
+  - the founding discount payments remaining;
+  - any referral months earned;
+  - a "Manage billing" button that opens the Stripe customer portal.
+- **Never discouraging, and no red for money states.** A failed payment shows in neutral ink with a clear action.
+
+---
+
+## 5 · Emails
+
+| When | Sent by | What it says |
+|---|---|---|
+| Enrollment complete | Sorrel (Resend) | The full schedule from §4, how to cancel, links to terms |
+| **14 days** before the free months end | Sorrel | First charge amount and date, how to cancel |
+| 7 days before the free months end | Stripe (trial reminder setting) | Stripe's own reminder; a backup for card network rules |
+| Each payment | Stripe | Receipt |
+| 14 days before the founding discount ends | Sorrel | "Your founding price ends after your payment on [date]; from [date] it's $6.99 / month." A courtesy; ask the lawyer whether it's required. |
+| 30 days before an annual renewal | Stripe (renewal reminder) or Sorrel | Amount, date, how to cancel |
+| A payment fails | Stripe, plus an in-app line | Update your card; access continues meanwhile |
+| A referral qualifies | Sorrel | "You've both earned 2 free months. Your next payment moves to [date]." |
+| Cancellation confirmed | Stripe or Sorrel | When access changes; that their data stays exportable |
+
+The 14-day and 7-day reminders together fall inside the 7–21 day window that covers [Visa's trial rules](https://support.stripe.com/questions/2020-visa-trial-subscription-requirement-changes-faq) and [California's notice rule](https://www.cooley.com/news/insight/2025/2025-06-04-california-automatic-renewal-law-amendments-take-effect-on-july-1-2025). The lawyer should confirm. Sorrel's emails are sent by a daily scheduled job (pg_cron, as the signup alerts already are), never from a page render. Each email is recorded once so it can't repeat.
+
+---
+
+## 6 · How Sorrel learns what happened
+
+- **One endpoint: `/api/stripe/webhook`** (a Next.js route handler on the Node runtime).
+  - It verifies Stripe's signature on the raw request body with `STRIPE_WEBHOOK_SECRET`, and rejects anything unsigned.
+  - It records each event id in `stripe_events` first. An event already seen is acknowledged and skipped, so Stripe's retries are harmless.
+  - It answers quickly and does the work in the same request (the volume is tiny).
+  - It writes with the server-only Supabase key, **only in this route**.
+- **Events to subscribe to:**
+  - `checkout.session.completed`: links the Stripe customer and subscription to the user, who is identified by the checkout session's `client_reference_id`, set on the server, never by email matching.
+  - `customer.subscription.created`, `.updated`, `.deleted`: copy status, plan, trial end, current period end, cancel-at-period-end and schedule phase. On `.deleted`, record the founding forfeit.
+  - `customer.subscription.trial_will_end`: a cross-check for the reminder job.
+  - `invoice.paid`: count consecutive paid invoices for referral qualification and apply rewards.
+  - `invoice.payment_failed`: show the in-app line.
+  - `invoice.upcoming`: for annual renewal reminders, if Sorrel sends them.
+  - `charge.dispute.created`: email Matt, using counts and amounts only.
+- **Sorrel's tables** (RLS on; the user can read their own row; only the webhook writes):
+  - `billing_customers`: user to Stripe customer id.
+  - `subscriptions`: Stripe ids, status, plan (`monthly` / `annual`), trial end, current period end, cancel-at-period-end, founding (yes/no), discount payments remaining, forfeited-at.
+  - `referrals`: referrer, referred user, code used, qualified-at, reward months, applied-at (one row per referred user).
+  - `stripe_events` and a sent-email log.
+- **Never stored:** card numbers, expiry dates or CVCs. The card's brand and last 4 digits are shown by Stripe's portal, not stored by Sorrel.
+- **When Stripe and Sorrel disagree,** Stripe wins. A read-only admin check compares them.
+
+---
+
+## 7 · Who can use what, cancelling, and deleting an account
+
+### `hasAccess`: one function, used everywhere
+
+| State | Access |
+|---|---|
+| Before `BILLING_LIVE_AT` | Full for everyone (beta) |
+| Existing account, within 30 days of launch, not subscribed | Full, with a calm line: *"Choose a plan by [date] to keep using Sorrel."* |
+| `trialing`, `active` | Full |
+| Cancelled but still inside the paid period or trial (`cancel_at_period_end`) | **Full until the period ends**, with: *"Your subscription ends on [date]. You can undo this until then."* |
+| `past_due` (retries in progress) | Full, with a calm "Update your card" line |
+| Ended (`canceled`, `unpaid`), or never subscribed after the launch window | **No app access.** Every app page goes to the "Your subscription has ended" page |
+
+**"Your subscription has ended" page** (`/billing/ended`). It's the only page an ended account can reach:
+
+> **Your Sorrel subscription has ended.**
+> Everything you added is still here, kept until [end date + 12 months]. We'll email you before then.
+>
+> **[ Choose a plan ]**   [ Download my data ]   [ Delete my account ]
+
+- **Download my data** uses the existing export, so it stays reachable. People must always be able to take their own records.
+- **Delete my account** uses the existing deletion.
+- **Blocking happens on the server:**
+  - middleware sends ended accounts to `/billing/ended`;
+  - server actions and RPCs refuse writes and reads of app data for them;
+  - only the export and delete paths stay open.
+
+### Cancelling (in the Stripe portal)
+
+- **Cancelling takes effect at the end of the current period.** That's the end of the paid month or year, or the end of the free trial if they're still in it. No refund, and **nothing is charged again.**
+- **Until that date** the person has full access and can undo the cancellation. Founding discounts are only forfeited when the subscription actually ends.
+
+### Deleting an account (Settings → Account), a separate action
+
+**Account deletion stays.** Stripe doesn't change the reasons for it:
+- the privacy policy promises it;
+- it's how someone removes their financial records from Sorrel;
+- app stores require it if Sorrel ever becomes a phone app;
+- it's what makes "your data is yours" true.
+
+What Stripe changes is only that **payment records live on at Stripe** (and in Sorrel only where tax law requires). The policy says so.
+
+The flow:
+1. **No subscription, or one already ended:** deletion works exactly as today.
+2. **Active subscription:** the confirmation explains the choice:
+   > *"You've paid through March 5. Deleting your account now ends your access immediately, with no refund. To keep using Sorrel until March 5, cancel your subscription instead and delete your account later."*
+   > [ Cancel subscription instead ]  [ Delete my account now ]
+3. **Deleting with an active subscription** cancels it in Stripe **immediately** first, so there are no future charges and no refund. Then the existing deletion runs. If the Stripe cancel fails, **deletion stops** and says so. A deleted person must never be charged again.
+4. **Any open or failed invoices are voided** at the same time, so Stripe's retries stop. A deleted person is never chased for a payment.
+5. **Data goes immediately,** through the existing deletion. The 12-month keep only applies to subscriptions that end without the person deleting their account.
+6. **Founding 50 place and referrals:**
+   - The place is **gone for good**, and it's never reissued.
+   - Any referral rewards not yet applied are dropped.
+   - If the deleted person was a referred friend who hadn't reached their third paid month, that referral never qualifies.
+7. **Coming back later** means a brand-new account at regular prices, with no founding offer.
+   - **Decision for Matt:** whether a returning person gets another 14-day free trial. I'd recommend **one free trial per person**. At checkout, Sorrel asks Stripe whether a customer with that email has had a trial before, using Stripe's records, so Sorrel stores nothing after deletion. If they have, they subscribe without a trial.
+
+---
+
+## 8 · Failed payments and cancelling
+
+- **Retries:** Stripe's Smart Retries for 2 weeks, while access stays full and the in-app line reads:
+
+  > *"Your card didn't go through. [Update card] and Sorrel will try again."*
+
+  Neutral ink, no red.
+- **If all retries fail,** the subscription is cancelled, and the account goes to the "Your subscription has ended" page, where export and deletion are still available. The founding discount is forfeited, as for any cancellation.
+- **Cancelling** happens in the Stripe portal, in as few steps as it took to subscribe, at the end of the period. Settings → Billing then shows:
+
+  > *"Your subscription ends on [date]. You can undo this until then."*
+
+---
+
+## 9 · Privacy policy and terms changes
+
+### Privacy policy (add, adjust to your style)
+
+- **Payments:** "Payments are handled by Stripe. When you subscribe, you enter your card details on Stripe's secure page; Sorrel never sees or stores your card number. Stripe's privacy policy applies to the details you give them."
+- **What Sorrel keeps:**
+  - "your Stripe customer and subscription IDs";
+  - "your plan, its status and key dates";
+  - "whether you're in the Founding 50 and any referral rewards";
+  - "a record of billing emails we've sent you".
+- **Processors:** add Stripe to the list with Resend, Vercel and Supabase.
+- **Deletion and retention:** "If you delete your account, we cancel any subscription immediately (with no refund for time already paid) and delete your Sorrel data. **Payment records** (invoices and transactions) are kept by Stripe, and by us where tax or accounting law requires, for as long as that law requires. If your subscription ends and you don't renew, you can still download or delete your data; we keep it for 12 months after your subscription ends, and email you 30 days and 7 days before deleting it."
+- **Notice:** this changes how information is handled, so **email every user before it takes effect,** as the policy promises. The launch announcement email can carry it.
+
+### Terms of Service (new sections)
+
+- subscriptions, prices and automatic renewal;
+- free trials and when the first charge happens;
+- how to cancel and when it takes effect;
+- refunds: none for partial periods; cancelling keeps access until the end of the paid period or trial;
+- what happens when a subscription ends: no app access, but export and deletion stay available, and data is kept for 12 months (with emails 30 and 7 days before deletion);
+- the 30-day launch window for existing accounts;
+- failed payments and access;
+- price changes (at least 30 days' notice by email);
+- chargebacks;
+- taxes;
+- that the Founding 50 terms add to these terms for members.
+
+A subscription lawyer should review all of section 9 together with §§4, 5 and 8.
+
+---
+
+## 10 · The build
+
+Three steps, each on its own branch. Billing stays switched off on production until launch.
+
+### Prompt 1 · Phase 1, report only (Opus)
+
+```
+Read docs/Payments.md in full, and docs/Founding-Gardeners.md. Build
+nothing. We'll use Stripe Checkout (subscription mode), Stripe Billing,
+subscription schedules and the customer portal, in test mode against
+sorrel-dev.
+
+Report:
+  1. Auth and profiles: where user ids, emails and timezones live; the
+     account-deletion flow (file and line), how to make it cancel a
+     Stripe subscription immediately first and stop if that fails.
+  2. Email: how Resend is called today (signup alerts via pg_cron +
+     pg_net), and whether billing emails should use the same path or a
+     server action / route. Recommend one.
+  3. Webhook hosting: a Next.js route handler on Vercel's Node runtime,
+     reading the raw body for signature checks. Confirm the version and
+     anything in next.config or middleware that would interfere (auth
+     redirects, body parsing).
+  4. The founding_members and invite-code tables from migration 84, and
+     how a post-launch signup would record "referred by code X"
+     (signup form and handle_new_user).
+  5. The proposed tables (billing_customers, subscriptions, referrals,
+     stripe_events, billing_email_log): columns, RLS, the 57/73 grant
+     blocks, migration number. Writes only by the webhook using the
+     server-only key; confirm where that key is used today.
+  6. The Stripe mechanics, with references to Stripe's docs: (a) the
+     3-phase founding schedule (trial, 6 iterations with a repeating
+     coupon or 1 with a once coupon, then regular); (b) how to add N
+     free months to the END of the current period without charging,
+     crediting or prorating, and without consuming phase-2 payments,
+     both inside a schedule and on a plain subscription; (c) how to
+     preview exact amounts and dates for the enrollment screen; (d) how
+     to test all of it with test clocks.
+  7. The restricted-key permissions needed, so I can create the key.
+  8. Where BILLING_LIVE_AT and hasAccess() would be read; every path an
+     ended account must be blocked from (middleware, server actions,
+     RPCs, API routes) and how export and deletion stay reachable; the
+     existing export (what it includes).
+  9. The npm package (stripe) version: pinned, at least two weeks old,
+     npm audit clean.
+Report, then stop.
+```
+
+### Prompt 2 · Build A, core billing (Opus), after Phase 1 and Matt's setup steps 1–17
+
+```
+Build docs/Payments.md sections 4-8 for REGULAR subscriptions (no
+founding schedule or referrals yet), per my Phase 1 rulings. New branch.
+Test mode only; BILLING_LIVE_AT gates everything on production.
+  - Migration: the billing tables, RLS, grants.
+  - /api/stripe/webhook: signature check, event-id idempotency, the
+    section 6 events, writes only here with the server-only key.
+  - Checkout (subscription mode, client_reference_id = user id set on
+    the server, terms consent required, 14-day trial for regular users, card required).
+  - /billing/enroll with Stripe's preview figures, an unticked consent
+    checkbox, the copy from section 4; the "You're all set" page;
+    Settings -> Billing with a portal button.
+  - hasAccess() per section 7: the 30-day launch window for existing
+    accounts; full access through the end of a cancelled period; ended
+    accounts reach ONLY /billing/ended (resubscribe, export, delete),
+    enforced in middleware AND in every server action and RPC, not
+    just the UI.
+  - Account deletion is separate from cancelling: the section 7
+    confirmation; with an active subscription, cancel in Stripe
+    immediately first and void open invoices; if that fails, deletion
+    stops. Founding place never reissued; pending referral rewards
+    dropped.
+  - Lapsed-data retention: a daily pg_cron job deletes an ended
+    account's data 12 months after its subscription ended, through the
+    SAME path as user-initiated deletion; emails at 30 and 7 days before
+    (recorded once each); resubscribing before then cancels it.
+  - Emails from section 5 that Sorrel sends, recorded once each.
+VERIFY with Stripe test clocks and the CLI (stripe listen): subscribe,
+trial ending, first charge, a failed card (4000 0000 0000 0341) through
+retries to the ended page, cancel at period end (full access until
+the date, then ended) and undo, a cancel during the trial (never
+charged), the 30-day launch window for an existing account, an ended
+account blocked server-side from every app path except export and
+delete, deletion with an active subscription (Stripe cancel first;
+failure stops deletion), a duplicate webhook (no double effect),
+an unsigned webhook (rejected), and the 12-month job with a test clock
+or a backdated end (emails at 30 and 7 days, deletion on the day, no
+deletion after resubscribing). RLS isolation for every new table. tsc, eslint, full npm
+test. No secrets in the repo; list every new env var and confirm
+STRIPE_SECRET_KEY is server-only. Tester note. Commit, stop, don't push.
+```
+
+### Prompt 3 · Build B, Founding 50 and referrals (Opus), after Build A passes
+
+```
+Build docs/Payments.md section 3 on a new branch off main (Build A
+merged).
+  - Founding enrollment: verify founding_members on the server, then
+    create the 3-phase subscription schedule (monthly: 6 payments with
+    founding_half; annual: 1 payment with founding_half). The
+    coupon is never chosen by the client. Claim window: 30 days after
+    BILLING_LIVE_AT.
+  - Forfeit on customer.subscription.deleted; never re-apply.
+  - Referrals: the "referred by" code at post-launch signup; qualify on
+    the 3rd consecutive paid invoice; 2 months each for the first, 1 for
+    the second, none after; both must be active; applied by the Phase 1
+    mechanism; recorded once.
+  - Settings -> Billing shows founding payments left and referral months.
+  - The referral and discount-ending emails.
+VERIFY with test clocks: founding monthly end to end (3 free, 6 at
+50%, then $6.99), founding annual (3 free, $35, then $70), a referral
+reward landing mid-discount (discount payments not consumed, next
+date moves), a referred customer cancelling after 2 paid invoices (no
+reward), a third referral (no reward), a duplicate invoice.paid (no
+double reward), a cancel and resubscribe (no founding price). tsc,
+eslint, full npm test, RLS isolation. Tester note. Commit, stop, don't
+push.
+```
+
+## 11 · Phase 1 rulings (2026-12-03)
+
+These override earlier sections where they differ.
+
+1. **Supabase secret key:** a narrow exception to CLAUDE.md's "never use the service role key in application code".
+   - It's used **only** in `app/api/stripe/webhook/route.ts`.
+   - It can only **execute** SECURITY DEFINER `billing_*` functions. It has **no table write grants.**
+   - The environment variable is server-only, with no `NEXT_PUBLIC_` prefix.
+   - CLAUDE.md is edited to state exactly this exception and nothing wider.
+2. **The old `subscriptions` table is dropped and recreated** as Phase 1 proposed.
+   - First run a read-only row count on dev and production. If either has rows, STOP.
+   - `profiles.subscription_plan` and `profiles.subscription_status` are retired, along with `getPlan()` and `getStripeSubscription()`.
+   - CLAUDE.md's backend contract is updated. Stripe is the one source of truth.
+3. **Ended accounts:**
+   - **Writes are blocked in the database:** `has_access()` is added to insert, update and delete RLS policies, and a check is added in every writing definer RPC.
+   - **Reads of their own rows stay allowed** at the database level, because they're the same data the export gives them.
+   - The app itself is blocked by the proxy, which sends ended accounts to `/billing/ended`.
+   - The check never goes in the `apply_user_timezone` hook.
+4. **Founding enrollment uses setup-mode Checkout.** It collects the card, then the server creates the 3-phase schedule. There's **one forever 50% coupon** (`founding_half`), applied to phase 2 only: `iterations` 6 for monthly, 1 for annual.
+   - Regular users go through subscription-mode Checkout with a 14-day trial.
+   - **Sorrel records the consent on its side:** the time, the version of the wording, and the amounts and dates shown. That record is evidence if a charge is ever disputed.
+   - If setup-mode Checkout doesn't support the terms checkbox, Sorrel's own unticked checkbox is the consent.
+5. **Later dates on the enrollment screen may be calculated** from the first-charge date in Stripe's preview (e.g. "until September 2027").
+   - The "You're all set" page and the confirmation email use the **actual** phase dates from the created schedule.
+   - A test-clock test checks that the calculated dates match the real ones, including a first charge on the 29th, 30th or 31st.
+6. **The referrer must be a Founding 50 member at signup.** Any other code is ignored without comment. Both people must still have an active subscription when the referral qualifies.
+7. **The export becomes complete:** a ZIP with one CSV per table. That covers transactions, accounts and balance anchors, categories, budgets, goals and contributions, recurring schedules, and settings. Use `fflate`, pinned exactly. This goes on its own branch before Build A.
+8. **One free trial per person** (my recommendation; Matt can overrule it).
+   - At checkout, search Stripe customers by email. If any of them ever had a trial, there's no trial this time.
+   - Stripe customers are never deleted, so this works after an account is deleted, with Sorrel storing nothing.
+9. **Approved as proposed:**
+   - the billing email queue through pg_cron and Resend, with one sender and each email recorded once;
+   - the webhook excluded from the proxy matcher;
+   - `delete_user_data(p_uid)` as an internal function, with `delete_own_account()` as a wrapper and the 12-month job calling it directly;
+   - the deletion step order (Stripe cancel, then void open invoices, then the database deletion), including the two edge cases;
+   - webhooks for missing users answered with 200;
+   - out-of-order protection via `last_event_created`;
+   - one live subscription per user;
+   - `stripe` installed at **23.2.0, exact**.
+10. **First, a security branch:** update `next` (critical advisory GHSA-h694-7cp9-m8p3), `sharp` and `source-map-js` until `npm audit` is clean. It ships to production on its own, ahead of everything else.
+11. **Privacy:** Stripe becomes a processor, and Resend now sends billing emails. The tester email goes out before either ships, and it can be combined with the launch notice.
+
+### Branch order
+
+1. Security updates. These are live-site fixes, so do them now.
+2. The full export.
+3. Build A.
+4. Build B.
+
+### At launch (Matt)
+
+1. Lawyer review done, and the terms and privacy changes merged.
+2. Email to all users about the policy change, sent before `BILLING_LIVE_AT`.
+3. Stripe live mode set up (section 2, step 18), with live keys in Vercel Production.
+4. Run one real $6.99 subscription on your own card, then refund it from the Stripe dashboard.
+5. `BILLING_LIVE_AT` reached. Watch the Stripe dashboard and your email for the first week.

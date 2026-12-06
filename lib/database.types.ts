@@ -192,6 +192,147 @@ export type Database = {
           },
         ]
       }
+      billing_consents: {
+        Row: {
+          checkout_session_id: string
+          consented_at: string
+          id: string
+          plan: string
+          shown: Json
+          userid: string
+          wording: string
+          wording_version: string
+        }
+        Insert: {
+          checkout_session_id: string
+          consented_at?: string
+          id?: string
+          plan: string
+          shown: Json
+          userid: string
+          wording: string
+          wording_version: string
+        }
+        Update: {
+          checkout_session_id?: string
+          consented_at?: string
+          id?: string
+          plan?: string
+          shown?: Json
+          userid?: string
+          wording?: string
+          wording_version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_consents_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_customers: {
+        Row: {
+          created_at: string
+          stripe_customer_id: string
+          userid: string
+        }
+        Insert: {
+          created_at?: string
+          stripe_customer_id: string
+          userid: string
+        }
+        Update: {
+          created_at?: string
+          stripe_customer_id?: string
+          userid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_customers_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_emails: {
+        Row: {
+          attempts: number
+          body: string | null
+          created_at: string
+          id: number
+          kind: string
+          last_status: string
+          payload: Json
+          pending_request_id: number | null
+          pending_sent_at: string | null
+          ref: string
+          sent_at: string | null
+          subject: string | null
+          userid: string | null
+        }
+        Insert: {
+          attempts?: number
+          body?: string | null
+          created_at?: string
+          id?: number
+          kind: string
+          last_status?: string
+          payload?: Json
+          pending_request_id?: number | null
+          pending_sent_at?: string | null
+          ref: string
+          sent_at?: string | null
+          subject?: string | null
+          userid?: string | null
+        }
+        Update: {
+          attempts?: number
+          body?: string | null
+          created_at?: string
+          id?: number
+          kind?: string
+          last_status?: string
+          payload?: Json
+          pending_request_id?: number | null
+          pending_sent_at?: string | null
+          ref?: string
+          sent_at?: string | null
+          subject?: string | null
+          userid?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_emails_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      billing_launch: {
+        Row: {
+          id: boolean
+          live_at: string | null
+          updated_at: string
+        }
+        Insert: {
+          id?: boolean
+          live_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          id?: boolean
+          live_at?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       budgets: {
         Row: {
           budget_amount: number
@@ -809,8 +950,6 @@ export type Database = {
           lastlogin: string | null
           phone: string | null
           preferred_name: string | null
-          subscription_plan: string | null
-          subscription_status: string | null
           updated_at: string
           username: string | null
         }
@@ -823,8 +962,6 @@ export type Database = {
           lastlogin?: string | null
           phone?: string | null
           preferred_name?: string | null
-          subscription_plan?: string | null
-          subscription_status?: string | null
           updated_at?: string
           username?: string | null
         }
@@ -837,8 +974,6 @@ export type Database = {
           lastlogin?: string | null
           phone?: string | null
           preferred_name?: string | null
-          subscription_plan?: string | null
-          subscription_status?: string | null
           updated_at?: string
           username?: string | null
         }
@@ -1231,35 +1366,95 @@ export type Database = {
         }
         Relationships: []
       }
+      stripe_events: {
+        Row: {
+          created: string
+          id: string
+          outcome: string | null
+          processed_at: string | null
+          received_at: string
+          type: string
+        }
+        Insert: {
+          created: string
+          id: string
+          outcome?: string | null
+          processed_at?: string | null
+          received_at?: string
+          type: string
+        }
+        Update: {
+          created?: string
+          id?: string
+          outcome?: string | null
+          processed_at?: string | null
+          received_at?: string
+          type?: string
+        }
+        Relationships: []
+      }
       subscriptions: {
         Row: {
+          amount: number
+          cancel_at: string | null
+          cancel_at_period_end: boolean
+          canceled_at: string | null
           created_at: string
-          id: string
+          current_period_end: string | null
+          discount_payments_remaining: number | null
+          ended_at: string | null
+          forfeited_at: string | null
+          founding: boolean
+          last_event_created: string
+          payment_failed_at: string | null
           plan: string
-          renewal_date: string
           status: string
           stripe_customer_id: string
           stripe_subscription_id: string
+          trial_end: string | null
+          updated_at: string
           userid: string
         }
         Insert: {
+          amount: number
+          cancel_at?: string | null
+          cancel_at_period_end?: boolean
+          canceled_at?: string | null
           created_at?: string
-          id?: string
-          plan?: string
-          renewal_date: string
-          status?: string
+          current_period_end?: string | null
+          discount_payments_remaining?: number | null
+          ended_at?: string | null
+          forfeited_at?: string | null
+          founding?: boolean
+          last_event_created: string
+          payment_failed_at?: string | null
+          plan: string
+          status: string
           stripe_customer_id: string
           stripe_subscription_id: string
+          trial_end?: string | null
+          updated_at?: string
           userid: string
         }
         Update: {
+          amount?: number
+          cancel_at?: string | null
+          cancel_at_period_end?: boolean
+          canceled_at?: string | null
           created_at?: string
-          id?: string
+          current_period_end?: string | null
+          discount_payments_remaining?: number | null
+          ended_at?: string | null
+          forfeited_at?: string | null
+          founding?: boolean
+          last_event_created?: string
+          payment_failed_at?: string | null
           plan?: string
-          renewal_date?: string
           status?: string
           stripe_customer_id?: string
           stripe_subscription_id?: string
+          trial_end?: string | null
+          updated_at?: string
           userid?: string
         }
         Relationships: [
@@ -2354,6 +2549,112 @@ export type Database = {
         Args: { p_budget: number; p_spend: number }
         Returns: number
       }
+      billing_access_ended_at: {
+        Args: { p_now: string; p_userid: string }
+        Returns: string
+      }
+      billing_access_state: {
+        Args: { p_now: string; p_userid: string }
+        Returns: string
+      }
+      billing_begin_event: {
+        Args: { p_created: string; p_id: string; p_type: string }
+        Returns: string
+      }
+      billing_daily: { Args: { p_now?: string }; Returns: undefined }
+      billing_daily_run: {
+        Args: { p_now: string }
+        Returns: {
+          deleted: number
+          enqueued: number
+        }[]
+      }
+      billing_deletion_day: {
+        Args: { p_now: string; p_userid: string }
+        Returns: string
+      }
+      billing_dispute_alert: {
+        Args: { p_amount: number; p_dispute_id: string }
+        Returns: string
+      }
+      billing_email_text: {
+        Args: { p_kind: string; p_payload: Json; p_tz: string }
+        Returns: Record<string, unknown>
+      }
+      billing_emails_run: {
+        Args: {
+          p_key: string
+          p_mode: string
+          p_now: string
+          p_operator_to: string
+        }
+        Returns: undefined
+      }
+      billing_emails_settle: {
+        Args: {
+          p_error: string
+          p_id: number
+          p_now: string
+          p_status_code: number
+          p_timed_out: boolean
+        }
+        Returns: undefined
+      }
+      billing_finish_event: {
+        Args: { p_id: string; p_outcome: string }
+        Returns: undefined
+      }
+      billing_invoice_event: {
+        Args: {
+          p_event_created: string
+          p_paid: boolean
+          p_subscription_id: string
+        }
+        Returns: string
+      }
+      billing_launch_window_days: { Args: never; Returns: number }
+      billing_link_customer: {
+        Args: { p_customer_id: string; p_userid: string }
+        Returns: string
+      }
+      billing_status: {
+        Args: never
+        Returns: {
+          amount: number
+          cancel_at: string
+          cancel_at_period_end: boolean
+          current_period_end: string
+          deletion_on: string
+          ended_at: string
+          live_at: string
+          payment_failed: boolean
+          plan: string
+          state: string
+          status: string
+          stripe_customer_id: string
+          stripe_subscription_id: string
+          trial_end: string
+          window_ends_at: string
+        }[]
+      }
+      billing_sync_subscription: {
+        Args: {
+          p_amount: number
+          p_cancel_at: string
+          p_cancel_at_period_end: boolean
+          p_canceled_at: string
+          p_current_period_end: string
+          p_customer_id: string
+          p_ended_at: string
+          p_event_created: string
+          p_plan: string
+          p_status: string
+          p_subscription_id: string
+          p_trial_end: string
+          p_userid: string
+        }
+        Returns: string
+      }
       card_goal_line_transactions: {
         Args: { p_goal_id: string; p_line: string }
         Returns: {
@@ -2428,6 +2729,7 @@ export type Database = {
         Returns: boolean
       }
       delete_own_account: { Args: never; Returns: undefined }
+      delete_user_data: { Args: { p_userid: string }; Returns: undefined }
       email_for_username: { Args: { p_username: string }; Returns: string }
       estimate_expense_amount: {
         Args: { p_fallback_amount: number; p_recurring_id: string }
@@ -2488,6 +2790,7 @@ export type Database = {
         Args: { p_recurring_id: string; p_type: string }
         Returns: boolean
       }
+      has_access: { Args: never; Returns: boolean }
       import_preview: {
         Args: { p_accountid: string; p_dates: string[] }
         Returns: {
@@ -2569,6 +2872,16 @@ export type Database = {
         }[]
       }
       new_invite_code: { Args: never; Returns: string }
+      record_checkout_consent: {
+        Args: {
+          p_checkout_session_id: string
+          p_plan: string
+          p_shown: Json
+          p_wording: string
+          p_wording_version: string
+        }
+        Returns: undefined
+      }
       record_day_opened: { Args: never; Returns: undefined }
       record_different_bill: {
         Args: {
@@ -2647,6 +2960,7 @@ export type Database = {
         Args: { p_userid: string }
         Returns: undefined
       }
+      send_billing_emails: { Args: { p_now?: string }; Returns: undefined }
       send_signup_alerts: { Args: { p_now?: string }; Returns: undefined }
       separate_import_transfer: {
         Args: { p_categoryid: string; p_transfer_group_id: string }
