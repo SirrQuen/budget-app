@@ -26,15 +26,36 @@ const CANCELLABLE = new Set(["trialing", "active", "past_due", "unpaid", "incomp
  *
  * Throws if any step fails: the caller then deletes nothing.
  */
-async function endStripeBilling(customerId: string): Promise<void> {
-  const subs = await stripe().subscriptions.list({ customer: customerId, status: "all", limit: 100 });
-  for (const sub of subs.data) {
-    if (!CANCELLABLE.has(sub.status)) continue;
-    await stripe().subscriptions.cancel(sub.id, { invoice_now: false, prorate: false });
+async function endStripeBilling(customerIds: string[]): Promise<void> {
+  for (const customerId of customerIds) {
+    const subs = await stripe().subscriptions.list({ customer: customerId, status: "all", limit: 100 });
+    for (const sub of subs.data) {
+      if (!CANCELLABLE.has(sub.status)) continue;
+      await stripe().subscriptions.cancel(sub.id, { invoice_now: false, prorate: false });
+    }
+    for await (const invoice of stripe().invoices.list({ customer: customerId, status: "open", limit: 100 })) {
+      await stripe().invoices.voidInvoice(invoice.id);
+    }
   }
-  for await (const invoice of stripe().invoices.list({ customer: customerId, status: "open", limit: 100 })) {
-    await stripe().invoices.voidInvoice(invoice.id);
+}
+
+/**
+ * Every Stripe customer to end billing for: the linked one, and the one
+ * Sorrel's copy of the latest subscription names, if different. Migration
+ * 87 links the customer from subscription events too, but an account whose
+ * link was never made (a lost checkout event, before 87) is still caught
+ * through its subscription.
+ */
+async function customersToEnd(billing: {
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+}): Promise<string[]> {
+  const ids = new Set(billing.stripeCustomerId ? [billing.stripeCustomerId] : []);
+  if (billing.stripeSubscriptionId) {
+    const sub = await stripe().subscriptions.retrieve(billing.stripeSubscriptionId);
+    ids.add(typeof sub.customer === "string" ? sub.customer : sub.customer.id);
   }
+  return [...ids];
 }
 
 export async function deleteAccountAction(
@@ -58,9 +79,9 @@ export async function deleteAccountAction(
     };
   }
 
-  if (billing.stripeCustomerId) {
+  if (billing.stripeCustomerId || billing.stripeSubscriptionId) {
     try {
-      await endStripeBilling(billing.stripeCustomerId);
+      await endStripeBilling(await customersToEnd(billing));
     } catch (error) {
       console.error("[account] Stripe cancel before deletion failed:", (error as Error).message);
       return {
@@ -75,7 +96,7 @@ export async function deleteAccountAction(
   if (result.error) {
     return {
       error:
-        billing.stripeCustomerId
+        billing.stripeCustomerId || billing.stripeSubscriptionId
           ? "Your subscription is cancelled, but we couldn't delete your account just now. Nothing else was removed — please try again."
           : "We couldn't delete your account just now. Nothing was removed — please try again.",
     };

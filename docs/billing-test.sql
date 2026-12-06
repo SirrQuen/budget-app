@@ -23,6 +23,7 @@
 --   1  The access rule: beta, launch window, needs a plan, subscribed,
 --      ended; past_due keeps access
 --   2  The webhook's writes: idempotent events, stale events ignored,
+--      the customer linked from a subscription event (migration 87),
 --      emails queued once, a duplicate live subscription refused and
 --      reported, an unknown user
 --   3  Cancel at period end, and undo: access throughout, one email
@@ -37,7 +38,7 @@
 --   7  Before launch the job does nothing
 --
 -- The last row is the SUMMARY: ALL PASS only when every row is true and
--- all 58 checks are present (CLAUDE.md). No summary row is not a pass.
+-- all 60 checks are present (CLAUDE.md). No summary row is not a pass.
 -- =====================================================================
 
 begin;
@@ -231,6 +232,8 @@ declare
 begin
   perform pg_temp.sync(u, 'sub_bt4', 'active', now());
   perform pg_temp.sync(u, 'sub_bt4', 'active', now() + interval '1 second', true);
+  perform pg_temp.rec('3 a subscription event alone links the customer (migration 87)', 'cus_bt4',
+    (select stripe_customer_id from public.billing_customers where userid = u));
   perform pg_temp.rec('3 cancel scheduled: still subscribed', 'subscribed', public.billing_access_state(u, now()));
   perform pg_temp.rec('3 cancel scheduled: billing_status() says so', 'true',
     pg_temp.ask_as(u, 'select (cancel_at_period_end or cancel_at is not null)::text from public.billing_status()'));
@@ -363,6 +366,8 @@ begin
   perform pg_temp.sync(back, 'sub_bt8', 'active', now() + interval '1 second');
   perform public.billing_daily_run(pg_temp.at(v_d));
   perform pg_temp.rec('6 resubscribed: not deleted on the day', 'true', pg_temp.has_profile(back));
+  perform pg_temp.rec('6 a new subscription on another customer never replaces the link', 'cus_bt7',
+    (select stripe_customer_id from public.billing_customers where userid = back));
   perform pg_temp.rec('6 resubscribed: no deletion day', '<null>',
     coalesce(public.billing_deletion_day(back, pg_temp.at(v_d))::text, '<null>'));
 end
@@ -392,10 +397,10 @@ with tally as (
 select check_ as check, expected, actual, pass
   from (select seq, check_, expected, actual, pass from bill_results
         union all
-        select 2147483647, 'SUMMARY', 'ALL PASS (58 checks, 0 false)',
+        select 2147483647, 'SUMMARY', 'ALL PASS (60 checks, 0 false)',
                t.total || ' rows, ' || t.failed || ' false -- '
-                 || case when t.failed = 0 and t.total = 58 then 'ALL PASS' else 'NOT PASSED' end,
-               t.failed = 0 and t.total = 58
+                 || case when t.failed = 0 and t.total = 60 then 'ALL PASS' else 'NOT PASSED' end,
+               t.failed = 0 and t.total = 60
           from tally t) x
  order by seq;
 
