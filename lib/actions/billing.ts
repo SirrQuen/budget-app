@@ -89,9 +89,14 @@ export async function startCheckoutAction(_prev: CheckoutState, formData: FormDa
         metadata: { userid: user.id },
         ...(trial
           ? {
-              // The exact moment the screen named, so the first charge is
-              // on the day the person agreed to.
-              trial_end: preview.firstChargeAt,
+              // Whole days, counted from when the subscription is created.
+              // An exact trial_end computed at preview time leaves a few
+              // seconds under 14 days by the time Checkout renders, and
+              // Stripe shows "13 days free" beside our "14 free days"
+              // (seen 2026-12-05). This way the first charge is never
+              // earlier than the day the screen named -- at most a day
+              // later, if Checkout is finished after midnight.
+              trial_period_days: preview.trialDays,
               trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
             }
           : {}),
