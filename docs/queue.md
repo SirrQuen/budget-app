@@ -166,7 +166,7 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     ALL PASS; billing-test.sql 58 rows, 0 false, ALL PASS.
     Before merge: the Stripe test-clock and browser
     verification runs, and the
-    tester note (docs/tester-notes/2026-12-05-billing-build-a.md) goes
+    tester note (docs/tester-notes/2026-12-06-billing-build-a.md) goes
     out before deploy (ruling 11). The privacy and terms text waits for
     the lawyer (section 9).
 
