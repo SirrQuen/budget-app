@@ -173,8 +173,12 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     with no charge, portal cancel and undo, replay, deletion with the
     Stripe cancel first and with it failing, the launch window closing
     and reopening). Tester note sent 2026-12-06
-    (docs/tester-notes/2026-12-06-billing-build-a.md). Ready to merge;
-    then production push of 85-89, by Matt. The privacy and terms text
+    (docs/tester-notes/2026-12-06-billing-build-a.md). Merged to main
+    2026-12-06 (fast-forward, `4049cce`); 85-89 pushed to production
+    (ybdwqyihvbokowocvlgq) 2026-12-06 by Matt, live_at null (beta);
+    on production: rls-isolation-test.sql 904 rows, 0 false, ALL PASS;
+    billing-test.sql 76 rows, 0 false, ALL PASS; main deployed
+    2026-12-06. The privacy and terms text
     waits for the lawyer (section 9). Next: section 12 (trial or pay
     now) on its own branch after Build A merges (ruled 2026-12-06).
 

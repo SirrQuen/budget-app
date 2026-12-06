@@ -1,7 +1,7 @@
 Sent:      2026-12-06
 Migration: 85
 Merge:     4049cce (fast-forward of billing-build-a; no merge commit)
-Deployed:  not yet
+Deployed:  2026-12-06
 
 ---
 
