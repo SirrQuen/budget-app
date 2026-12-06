@@ -273,6 +273,7 @@ export type Database = {
           id: number
           kind: string
           last_status: string
+          not_sent_at: string | null
           payload: NonNullable<Json>
           pending_request_id: number | null
           pending_sent_at: string | null
@@ -289,6 +290,7 @@ export type Database = {
           id?: never
           kind: string
           last_status?: string
+          not_sent_at?: string | null
           payload?: NonNullable<Json>
           pending_request_id?: number | null
           pending_sent_at?: string | null
@@ -304,6 +306,7 @@ export type Database = {
           id?: never
           kind?: string
           last_status?: string
+          not_sent_at?: string | null
           payload?: NonNullable<Json>
           pending_request_id?: number | null
           pending_sent_at?: string | null
@@ -2597,6 +2600,16 @@ export type Database = {
       }
       billing_dispute_alert: {
         Args: { p_amount: number; p_dispute_id: string }
+        Returns: string
+      }
+      billing_email_still_true: {
+        Args: {
+          p_email: Omit<
+            Database["public"]["Tables"]["billing_emails"]["Row"],
+            Database["public"]["Tables"]["billing_emails"]["ComputedFields"]
+          >
+          p_now: string
+        }
         Returns: string
       }
       billing_email_text: {

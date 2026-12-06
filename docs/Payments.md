@@ -129,8 +129,9 @@ Do these yourself, in the Stripe dashboard. Never paste a secret key into chat o
 16. **For local dev:** install the Stripe CLI. On Windows, download it from Stripe's docs or run `scoop install stripe`. Then:
     ```
     stripe login
-    stripe listen --forward-to localhost:3000/api/stripe/webhook
+    stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.trial_will_end,invoice.paid,invoice.payment_failed,charge.dispute.created --forward-to localhost:3000/api/stripe/webhook
     ```
+    **`--events` is required** (CLI 1.55, found 2026-12-05): without it the listener forwards nothing. Run **one** listener only. Each event arrives twice per listener (once per API version), and the webhook ignores the repeat. If `stripe` reports an expired token, run `stripe login` again and restart the listener: it stops without saying so. An event that fired while no listener was connected never reaches the app; resend it with `stripe events resend evt_…` once one is running.
     It prints a `whsec_…` signing secret. Paste it into `.env.local` as `STRIPE_WEBHOOK_SECRET`.
 17. **For Vercel previews:** Developers → Webhooks → **Add endpoint**, using the preview URL plus `/api/stripe/webhook` and the event list from section 6. Put its signing secret in Vercel's Preview environment.
 18. **Live mode, at launch only:**
@@ -248,7 +249,7 @@ The 14-day and 7-day reminders together fall inside the 7–21 day window that c
 - **Trial reminder:** still trialing, not cancelling, with the same date, amount and plan.
 - **Launch-window reminder:** still in the window, which still ends then.
 - **Retention emails:** access is still ended, and the deletion day is still that day.
-- **Enrollment email and operator alerts:** always sent. The enrollment email acknowledges what was agreed, and the alerts report events. The enrollment email is awaiting Matt's ruling.
+- **Enrollment email and operator alerts:** always sent. The enrollment email acknowledges what was agreed, and the alerts report events. Ruled 2026-12-06: the enrollment email always sends.
 - **Any other kind is never sent until it has a check.** Build B's discount-ending and referral emails get theirs (discount still active; reward still applied) in the same change that adds them.
 
 ---
@@ -558,3 +559,22 @@ These override earlier sections where they differ.
 3. Stripe live mode set up (section 2, step 18), with live keys in Vercel Production.
 4. Run one real $6.99 subscription on your own card, then refund it from the Stripe dashboard.
 5. `BILLING_LIVE_AT` reached. Watch the Stripe dashboard and your email for the first week.
+
+## 12 · Trial or pay now (2026-12-06)
+
+Regular users choose how to start. Founding 50 members are unaffected: their 3 free months are part of the offer.
+
+**Account first, then the choice.** Creating a Sorrel account stays a separate step, because Stripe needs an account to attach the subscription to. Straight after signing up, or whenever they open `/billing/enroll`, the person sees two clear options:
+
+> **How would you like to start?**
+>
+> (•) **Try it free for 14 days**: $0 today. Then $6.99/month (or $70/year) from [date]. Card needed; cancel any time before [date] and you won't be charged.
+>
+> ( ) **Subscribe now**: $6.99 today (or $70 today), then monthly (or yearly). No free trial.
+
+- **The free trial is selected by default.** Both options use the same plan picker (monthly or annual) and the same unticked consent checkbox. The consent wording, the "What you'll pay" figures (from Stripe's preview) and Checkout's own button ("Start trial" or "Subscribe") all match the option chosen.
+- **Someone who has already used their free trial** (one trial per person) sees only **Subscribe now**, with a line saying why: *"You've already had a free trial, so your subscription starts today."*
+- **Choosing "Subscribe now" uses up the free trial too.** It ends eligibility, so nobody can cancel and come back later for a trial.
+- **The marketing site** can link straight to either choice (for example `?start=trial` or `?start=now`). After signing up, the person lands on the enrollment screen with that option preselected. They still confirm it there.
+- **Before launch** (`BILLING_LIVE_AT` not reached), nobody sees the enrollment prompt. The beta works exactly as it does now. On dev, the prompt appears straight after signup only because `live_at` is set for testing.
+- **Emails:** "Subscribe now" skips the trial reminders. The confirmation email and Stripe's receipt for the first payment still go out.
