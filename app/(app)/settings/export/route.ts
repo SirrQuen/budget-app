@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getUser } from "@/lib/auth/dal";
 import { transactionsCsvResponse } from "@/lib/exportResponse";
 
-// "Download your transactions" in Settings: the Transactions screen's export
+// "Download transactions only" in Settings: the Transactions screen's export
 // with no filters (lib/exportResponse.ts). A GET that only reads. The file
 // format, and why it's also the first import format, is in
 // lib/transactionExport.ts.

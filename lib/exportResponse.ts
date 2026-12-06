@@ -1,13 +1,15 @@
 import "server-only";
+import { buildDataZip, dataExportFileName } from "@/lib/dataExport";
 import { getAccount } from "@/lib/db/accounts";
 import { listCategories } from "@/lib/db/categories";
+import { exportTables } from "@/lib/db/dataExport";
 import { getToday } from "@/lib/db/settings";
 import { exportTransactions } from "@/lib/db/transactions";
 import { buildTransactionsCsv, exportFileName, type ExportScope } from "@/lib/transactionExport";
 import { listReadOptions, type TransactionFilters } from "@/lib/transactionFilters";
 
 /**
- * THE transaction download. Settings > "Download transactions" is this with
+ * THE transaction download. Settings > "Download transactions only" is this with
  * no filters; the Transactions screen's Export is this with the list's
  * filters. One read (exportTransactions -> the list's filter query), one file
  * builder (BOM, CRLF, formula-injection guard), one set of headers -- so a
@@ -49,13 +51,28 @@ export async function transactionsCsvResponse(filters: Partial<TransactionFilter
     ),
   };
 
-  return new Response(buildTransactionsCsv(rows.data), {
+  return download(buildTransactionsCsv(rows.data), "text/csv; charset=utf-8", exportFileName(today, scope));
+}
+
+function download(body: BodyInit, contentType: string, fileName: string): Response {
+  return new Response(body, {
     headers: {
-      "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${exportFileName(today, scope)}"`,
+      "Content-Type": contentType,
+      "Content-Disposition": `attachment; filename="${fileName}"`,
       // Financial records: never kept by a browser or proxy cache.
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
     },
   });
+}
+
+/**
+ * "Download my data": every table as its own CSV, in one ZIP made in memory
+ * and kept nowhere (lib/dataExport.ts). Reads only, RLS-scoped. Null when
+ * any read failed -- never a ZIP that's missing a file or rows.
+ */
+export async function dataZipResponse(): Promise<Response | null> {
+  const [today, transactions, tables] = await Promise.all([getToday(), exportTransactions(), exportTables()]);
+  if (transactions.error !== null || tables.error !== null) return null;
+  return download(buildDataZip(today, transactions.data, tables.data), "application/zip", dataExportFileName(today));
 }

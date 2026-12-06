@@ -171,8 +171,9 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
           Your data
         </h2>
         <p className="mt-1 max-w-prose text-sm text-ink-secondary">
-          Download every transaction as a CSV file. It opens in Excel, Numbers or Google Sheets,
-          and it&apos;s yours to keep.
+          Download my data gives you a ZIP of CSV files: transactions, accounts and their balance
+          dates, categories, budgets, goals, recurring schedules and settings, with a short note on
+          each. They open in Excel, Numbers or Google Sheets, and they&apos;re yours to keep.
         </p>
         {exportFailed ? (
           <div className="mt-4">
@@ -187,9 +188,14 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
             route's Content-Disposition makes the file, and on a failure its
             redirect has to navigate back here -- with `download`, the
             browser would save the Settings page as the file instead. */}
-        <a href="/settings/export" className={buttonClass("primary", "mt-4")}>
-          Download transactions
-        </a>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <a href="/settings/export/all" className={buttonClass("primary")}>
+            Download my data
+          </a>
+          <a href="/settings/export" className={buttonClass("secondary")}>
+            Download transactions only
+          </a>
+        </div>
       </section>
 
       <ImportsSection />
