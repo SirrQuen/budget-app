@@ -36,7 +36,7 @@
 --   7  Before launch the job does nothing
 --
 -- The last row is the SUMMARY: ALL PASS only when every row is true and
--- all 54 checks are present (CLAUDE.md). No summary row is not a pass.
+-- all 55 checks are present (CLAUDE.md). No summary row is not a pass.
 -- =====================================================================
 
 begin;
@@ -345,9 +345,12 @@ begin
   perform pg_temp.rec('6 ... through the same path: no auth user left', '0',
     (select count(*)::text from auth.users where id = u));
 
-  -- Resubscribing before the day cancels it.
-  insert into public.billing_emails (userid, kind, ref, sent_at, last_status)
-  values (back, 'retention_7', v_d::text, pg_temp.at(v_d - 7), 'sent (HTTP 200)');
+  -- Resubscribing before the day cancels it. The job queued back's
+  -- 7-day email alongside u's (back lapsed the same day); mark it
+  -- delivered 7 days before, so only the resubscription can stop it.
+  perform pg_temp.rec('6 the job warned the other lapsed account too', '1', pg_temp.emails(back, 'retention_7'));
+  update public.billing_emails set sent_at = pg_temp.at(v_d - 7), last_status = 'sent (HTTP 200)'
+   where userid = back and kind = 'retention_7' and ref = v_d::text;
   perform pg_temp.sync(back, 'sub_bt8', 'active', now() + interval '1 second');
   perform public.billing_daily_run(pg_temp.at(v_d));
   perform pg_temp.rec('6 resubscribed: not deleted on the day', 'true', pg_temp.has_profile(back));
@@ -380,10 +383,10 @@ with tally as (
 select check_ as check, expected, actual, pass
   from (select seq, check_, expected, actual, pass from bill_results
         union all
-        select 2147483647, 'SUMMARY', 'ALL PASS (54 checks, 0 false)',
+        select 2147483647, 'SUMMARY', 'ALL PASS (55 checks, 0 false)',
                t.total || ' rows, ' || t.failed || ' false -- '
-                 || case when t.failed = 0 and t.total = 54 then 'ALL PASS' else 'NOT PASSED' end,
-               t.failed = 0 and t.total = 54
+                 || case when t.failed = 0 and t.total = 55 then 'ALL PASS' else 'NOT PASSED' end,
+               t.failed = 0 and t.total = 55
           from tally t) x
  order by seq;
 
