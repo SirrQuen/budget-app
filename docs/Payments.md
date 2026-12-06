@@ -117,6 +117,7 @@ Do these yourself, in the Stripe dashboard. Never paste a secret key into chat o
 11. **Card updater:** leave it on. It updates saved cards automatically when banks reissue them.
 12. **Radar** (fraud screening) is on by default. Leave it on.
 13. **Stripe Tax:** leave it off for now and ask your accountant when Sorrel needs to collect sales tax.
+13a. **Payment methods** (Settings → Payment methods): **Cards, Apple Pay and Google Pay only.** Turn off Link, Klarna, Cash App Pay, Amazon Pay and bank debits. Checkout otherwise offers them, and the enrollment screen and the terms describe a card. (Apple Pay and Google Pay charge a card.) This Stripe API version has no card-only switch on the Checkout Session, so this setting is what enforces it. Done in the sandbox 2026-12-05; repeat in live mode at launch (step 18).
 
 ### Keys (Developers → API keys)
 
@@ -133,7 +134,7 @@ Do these yourself, in the Stripe dashboard. Never paste a secret key into chat o
     It prints a `whsec_…` signing secret. Paste it into `.env.local` as `STRIPE_WEBHOOK_SECRET`.
 17. **For Vercel previews:** Developers → Webhooks → **Add endpoint**, using the preview URL plus `/api/stripe/webhook` and the event list from section 6. Put its signing secret in Vercel's Preview environment.
 18. **Live mode, at launch only:**
-    - repeat steps 7–13 in live mode;
+    - repeat steps 7–13a in live mode, including the payment methods (13a);
     - create a live restricted key;
     - add a live webhook endpoint for `https://mysorrel.com/api/stripe/webhook`;
     - put the live keys in Vercel's **Production** environment only.
