@@ -117,7 +117,7 @@ create function pg_temp.sync(p_user uuid, p_sub text, p_status text, p_at timest
                              p_cancel boolean default false, p_ended timestamptz default null)
 returns text language sql as $$
   select public.billing_sync_subscription(
-    p_user, 'cus_' || p_sub, p_sub, p_status, 'monthly', 6.99,
+    p_user, 'cus_' || substr(p_sub, 5), p_sub, p_status, 'monthly', 6.99,
     null, now() + interval '30 days', p_cancel, null,
     case when p_status = 'canceled' then p_ended end, p_ended, p_at)
 $$;
@@ -166,12 +166,12 @@ begin
     pg_temp.ask_as(u_new, 'select public.has_access()::text'));
 
   perform pg_temp.rec('1 sync a trialing subscription', 'synced',
-    pg_temp.sync(u_sub, 'sub_bt_1', 'trialing', now()));
+    pg_temp.sync(u_sub, 'sub_bt1', 'trialing', now()));
   perform pg_temp.rec('1 trialing: subscribed', 'subscribed', public.billing_access_state(u_sub, now()));
-  perform pg_temp.sync(u_sub, 'sub_bt_1', 'past_due', now() + interval '1 second');
+  perform pg_temp.sync(u_sub, 'sub_bt1', 'past_due', now() + interval '1 second');
   perform pg_temp.rec('1 past_due (retries running): still subscribed', 'subscribed',
     public.billing_access_state(u_sub, now()));
-  perform pg_temp.sync(u_sub, 'sub_bt_1', 'canceled', now() + interval '2 seconds', false, now());
+  perform pg_temp.sync(u_sub, 'sub_bt1', 'canceled', now() + interval '2 seconds', false, now());
   perform pg_temp.rec('1 retries exhausted, canceled: ended', 'ended', public.billing_access_state(u_sub, now()));
   perform pg_temp.rec('1 billing_status() as the user says ended', 'ended',
     pg_temp.ask_as(u_sub, 'select state from public.billing_status()'));
@@ -186,35 +186,35 @@ do $$
 declare
   u uuid := pg_temp.mk_user('hook', 0);
 begin
-  perform pg_temp.rec('2 a new event', 'new', public.billing_begin_event('evt_bt_1', 'test', now()));
-  perform pg_temp.rec('2 the same event, unfinished: retry', 'retry', public.billing_begin_event('evt_bt_1', 'test', now()));
-  perform public.billing_finish_event('evt_bt_1', 'ok');
+  perform pg_temp.rec('2 a new event', 'new', public.billing_begin_event('evt_bt1', 'test', now()));
+  perform pg_temp.rec('2 the same event, unfinished: retry', 'retry', public.billing_begin_event('evt_bt1', 'test', now()));
+  perform public.billing_finish_event('evt_bt1', 'ok');
   perform pg_temp.rec('2 the same event, finished: done (no double effect)', 'done',
-    public.billing_begin_event('evt_bt_1', 'test', now()));
+    public.billing_begin_event('evt_bt1', 'test', now()));
 
-  perform pg_temp.rec('2 link the customer', 'linked', public.billing_link_customer(u, 'cus_sub_bt_2'));
+  perform pg_temp.rec('2 link the customer', 'linked', public.billing_link_customer(u, 'cus_bt2'));
   perform pg_temp.rec('2 a customer for no account', 'no_user', public.billing_link_customer(gen_random_uuid(), 'cus_x'));
 
-  perform pg_temp.sync(u, 'sub_bt_2', 'active', now());
-  perform pg_temp.sync(u, 'sub_bt_2', 'active', now() + interval '1 second');
+  perform pg_temp.sync(u, 'sub_bt2', 'active', now());
+  perform pg_temp.sync(u, 'sub_bt2', 'active', now() + interval '1 second');
   perform pg_temp.rec('2 the enrollment email, once across repeats', '1', pg_temp.emails(u, 'enrolled'));
 
   perform pg_temp.rec('2 an older event than the last applied is ignored', 'stale',
-    pg_temp.sync(u, 'sub_bt_2', 'canceled', now() - interval '1 minute', false, now()));
+    pg_temp.sync(u, 'sub_bt2', 'canceled', now() - interval '1 minute', false, now()));
   perform pg_temp.rec('2 ... and the subscription is unchanged', 'active',
-    (select status from public.subscriptions where stripe_subscription_id = 'sub_bt_2'));
+    (select status from public.subscriptions where stripe_subscription_id = 'sub_bt2'));
 
   perform pg_temp.rec('2 a second live subscription is refused', 'duplicate_live',
-    pg_temp.sync(u, 'sub_bt_3', 'active', now()));
+    pg_temp.sync(u, 'sub_bt3', 'active', now()));
   perform pg_temp.rec('2 ... not stored', '0',
-    (select count(*)::text from public.subscriptions where stripe_subscription_id = 'sub_bt_3'));
+    (select count(*)::text from public.subscriptions where stripe_subscription_id = 'sub_bt3'));
   perform pg_temp.rec('2 ... and reported to the operator once', '1',
-    (select count(*)::text from public.billing_emails where userid is null and kind = 'duplicate_subscription' and ref = 'sub_bt_3'));
+    (select count(*)::text from public.billing_emails where userid is null and kind = 'duplicate_subscription' and ref = 'sub_bt3'));
 
-  perform public.billing_invoice_event('sub_bt_2', false, now() + interval '2 seconds');
+  perform public.billing_invoice_event('sub_bt2', false, now() + interval '2 seconds');
   perform pg_temp.rec('2 a failed payment is recorded', 'true',
     pg_temp.ask_as(u, 'select payment_failed::text from public.billing_status()'));
-  perform public.billing_invoice_event('sub_bt_2', true, now() + interval '3 seconds');
+  perform public.billing_invoice_event('sub_bt2', true, now() + interval '3 seconds');
   perform pg_temp.rec('2 a paid invoice clears it', 'false',
     pg_temp.ask_as(u, 'select payment_failed::text from public.billing_status()'));
 end
@@ -228,14 +228,14 @@ do $$
 declare
   u uuid := pg_temp.mk_user('cancel', 0);
 begin
-  perform pg_temp.sync(u, 'sub_bt_4', 'active', now());
-  perform pg_temp.sync(u, 'sub_bt_4', 'active', now() + interval '1 second', true);
+  perform pg_temp.sync(u, 'sub_bt4', 'active', now());
+  perform pg_temp.sync(u, 'sub_bt4', 'active', now() + interval '1 second', true);
   perform pg_temp.rec('3 cancel scheduled: still subscribed', 'subscribed', public.billing_access_state(u, now()));
   perform pg_temp.rec('3 cancel scheduled: billing_status() says so', 'true',
     pg_temp.ask_as(u, 'select (cancel_at_period_end or cancel_at is not null)::text from public.billing_status()'));
-  perform pg_temp.sync(u, 'sub_bt_4', 'active', now() + interval '2 seconds', true);
+  perform pg_temp.sync(u, 'sub_bt4', 'active', now() + interval '2 seconds', true);
   perform pg_temp.rec('3 the cancellation email, once', '1', pg_temp.emails(u, 'cancel_scheduled'));
-  perform pg_temp.sync(u, 'sub_bt_4', 'active', now() + interval '3 seconds', false);
+  perform pg_temp.sync(u, 'sub_bt4', 'active', now() + interval '3 seconds', false);
   perform pg_temp.rec('3 undone: not scheduled any more', 'false',
     pg_temp.ask_as(u, 'select (cancel_at_period_end or cancel_at is not null)::text from public.billing_status()'));
 end
@@ -252,7 +252,7 @@ declare
 begin
   -- An account row from when it had access, written as the owner.
   insert into public.accounts (id, userid, account_name, account_type) values (v_acct, u, 'bt', 'Checking');
-  perform pg_temp.sync(u, 'sub_bt_5', 'canceled', now(), false, now());
+  perform pg_temp.sync(u, 'sub_bt5', 'canceled', now(), false, now());
 
   perform pg_temp.rec('4 no insert through PostgREST', '42501', pg_temp.try_as(u,
     format('insert into public.accounts (userid, account_name, account_type) values (%L, ''bt2'', ''Checking'')', u)));
@@ -304,8 +304,8 @@ declare
   back uuid := pg_temp.mk_user('back', 0);
   v_d  date := (current_date + interval '12 months')::date;
 begin
-  perform pg_temp.sync(u, 'sub_bt_6', 'canceled', now(), false, now());
-  perform pg_temp.sync(back, 'sub_bt_7', 'canceled', now(), false, now());
+  perform pg_temp.sync(u, 'sub_bt6', 'canceled', now(), false, now());
+  perform pg_temp.sync(back, 'sub_bt7', 'canceled', now(), false, now());
   perform pg_temp.rec('6 the deletion day is 12 months after it ended', v_d::text,
     public.billing_deletion_day(u, now())::text);
   perform pg_temp.rec('6 billing_status() shows the user the same day', v_d::text,
@@ -348,7 +348,7 @@ begin
   -- Resubscribing before the day cancels it.
   insert into public.billing_emails (userid, kind, ref, sent_at, last_status)
   values (back, 'retention_7', v_d::text, pg_temp.at(v_d - 7), 'sent (HTTP 200)');
-  perform pg_temp.sync(back, 'sub_bt_8', 'active', now() + interval '1 second');
+  perform pg_temp.sync(back, 'sub_bt8', 'active', now() + interval '1 second');
   perform public.billing_daily_run(pg_temp.at(v_d));
   perform pg_temp.rec('6 resubscribed: not deleted on the day', 'true', pg_temp.has_profile(back));
   perform pg_temp.rec('6 resubscribed: no deletion day', '<null>',
