@@ -164,11 +164,19 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     Migration 86 (report_time_zone, ruled 2026-12-05 option A) on
     sorrel-dev 2026-12-05: rls-isolation-test.sql 899 rows, 0 false,
     ALL PASS; billing-test.sql 58 rows, 0 false, ALL PASS.
-    Before merge: the Stripe test-clock and browser
-    verification runs, and the
-    tester note (docs/tester-notes/2026-12-06-billing-build-a.md) goes
-    out before deploy (ruling 11). The privacy and terms text waits for
-    the lawyer (section 9).
+    Migrations 87 (sync links the customer), 88 (an email is sent only
+    while still true), 89 (the missed payment) on sorrel-dev 2026-12-06:
+    billing-test.sql 76 rows, 0 false, ALL PASS; rls-isolation-test.sql
+    904 rows, 0 false, ALL PASS; types:dev empty diff. Stripe test-clock
+    and browser verification: all 24 rows passed 2026-12-06 (trial
+    ending, first charge, failed card to ended, cancel during the trial
+    with no charge, portal cancel and undo, replay, deletion with the
+    Stripe cancel first and with it failing, the launch window closing
+    and reopening). Tester note sent 2026-12-06
+    (docs/tester-notes/2026-12-06-billing-build-a.md). Ready to merge;
+    then production push of 85-89, by Matt. The privacy and terms text
+    waits for the lawyer (section 9). Next: section 12 (trial or pay
+    now) on its own branch after Build A merges (ruled 2026-12-06).
 
 ## Launch blockers still open
 
