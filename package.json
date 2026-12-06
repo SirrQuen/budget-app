@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "node --import tsx --test \"lib/**/*.test.ts\" \"app/**/*.test.tsx\" \"components/**/*.test.tsx\" \"postcss/**/*.test.ts\"",
     "check:recap-preview": "next build && tsx scripts/check-recap-preview.ts",
-    "test:parity":"tsx scripts/leaves-spendable-set-parity.ts",
+    "test:parity": "tsx scripts/leaves-spendable-set-parity.ts",
     "test:parity:ends": "tsx scripts/recurring-ends-parity.ts",
     "test:parity:flow": "tsx scripts/flow-scope-parity.ts",
     "types:dev": "tsx scripts/gen-types.ts"
@@ -49,5 +49,9 @@
       "fflate": "0.8.3",
       "unzipper-esm": "0.13.3"
     }
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "unrs-resolver@1.12.2": true
   }
 }
