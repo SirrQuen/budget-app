@@ -159,8 +159,9 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     `billing-build-a` 2026-12-05. 85 pushed to sorrel-dev
     (tztbebdzlezlhvsbylsf) 2026-12-05 by Matt; on sorrel-dev:
     rls-isolation-test.sql 893 rows, 0 false, ALL PASS;
-    billing-test.sql 55 rows, 0 false, ALL PASS. Before merge:
-    `npm run types:dev` diff reviewed, the Stripe test-clock and browser
+    billing-test.sql 55 rows, 0 false, ALL PASS. `npm run types:dev`
+    against sorrel-dev: no diff from the hand-written types (2026-12-05).
+    Before merge: the Stripe test-clock and browser
     verification runs, and the
     tester note (docs/tester-notes/2026-12-05-billing-build-a.md) goes
     out before deploy (ruling 11). The privacy and terms text waits for
