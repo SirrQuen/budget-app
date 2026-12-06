@@ -119,7 +119,7 @@ We mention this because a policy claiming everything is erased when it isn't wou
 
 - **See your data** — it's all visible in the app
 - **Correct it** — edit or delete anything, any time
-- **Take it with you** — download every transaction as a CSV file from Settings, any time. For anything else, such as your budgets, goals or recurring schedules, email us and we'll send it
+- **Take it with you** — Download my data in Settings gives you a ZIP of CSV files, any time: your profile, transactions, accounts, categories, budgets, goals, recurring schedules, investments and settings. You can also download your transactions on their own. For anything else, such as your import history or the days you opened Sorrel, email us and we'll send it
 - **Delete everything** — Settings, as above
 
 ## Children
@@ -139,7 +139,7 @@ hello@mysorrel.com
 
 # Terms of Service
 
-**Last updated: November 14, 2026**
+**Last updated: December 5, 2026**
 
 These terms govern your use of Sorrel, operated by **MW Cyber Architects LLC**. By creating an account you agree to them.
 
@@ -179,7 +179,7 @@ Sorrel does not know about anything you haven't told it. It cannot know whether 
 
 You own what you put into Sorrel. We don't claim any rights to it beyond what's needed to run the service for you — storing it, displaying it back to you, and backing it up.
 
-You can export it or delete it whenever you like. Your transactions download from Settings; email us for anything else and we'll send it.
+You can export it or delete it whenever you like. Download my data is in Settings; email us for anything that isn't in the download and we'll send it.
 
 ## What you may not do
 
