@@ -8,6 +8,8 @@ import { authErrorMessage } from "@/lib/auth/errors";
 import { SIGNED_IN_COOKIE, SIGNED_IN_MAX_AGE_S } from "@/lib/auth/signedInFlag";
 import { markSessionStart, clearSessionStart } from "@/lib/auth/firstSession";
 import { createAccount, type SignupActionState } from "@/lib/auth/signup";
+import { parseStart } from "@/lib/billing";
+import { rememberAskedStart } from "@/lib/billingStart";
 import { sessionGreetingName, sessionHasAccount, sessionTimeZone, setDailyWelcome, setWelcomedOn } from "@/lib/auth/welcomeCookies";
 import {
   WELCOMED_ON_COOKIE,
@@ -98,10 +100,16 @@ export async function signup(
   _prevState: SignupActionState,
   formData: FormData,
 ): Promise<SignupActionState> {
-  return createAccount(formData, async () => ({
+  const result = await createAccount(formData, async () => ({
     auth: (await createClient()).auth,
     origin: (await headers()).get("origin"),
   }));
+  // A marketing link's "trial" or "now" (docs/Payments.md section 12),
+  // kept for the enrollment screen to preselect. Only once the account
+  // exists; nothing is recorded for a refused signup.
+  const start = parseStart(formData.get("start"));
+  if (result?.success && start) await rememberAskedStart(start);
+  return result;
 }
 
 // "Send a new link" on /confirm-email, after a confirmation link failed.

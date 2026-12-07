@@ -6,16 +6,24 @@ import { useActionForm } from "@/components/useActionForm";
 import { startCheckoutAction, type CheckoutState } from "@/lib/actions/billing";
 import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
-import { formatCents, perPeriod, type Plan } from "@/lib/billing";
+import { TRIAL_USED_LINE, formatCents, perPeriod, startLabel, type Plan, type Start } from "@/lib/billing";
 import { TERMS_PATH } from "@/lib/legal";
 
-export type EnrollOption = {
-  plan: Plan;
-  amountCents: number;
+/** What one plan shows for one way of starting. */
+export type StartView = {
+  /** The option's description under its label (section 12). */
+  summary: string;
   lines: string[];
   cancelLine: string;
   /** The consent sentence, exactly as recorded. */
   wording: string;
+};
+
+export type EnrollOption = {
+  plan: Plan;
+  amountCents: number;
+  /** Only "now" when the trial has been used. */
+  starts: Partial<Record<Start, StartView>>;
 };
 
 const INLINE_LINK =
@@ -33,17 +41,63 @@ function annualSaving(options: EnrollOption[]): number | null {
 // The checkbox starts unticked and the button stays disabled until it's
 // ticked (section 4). The wording sent back is compared on the server with
 // the figures it recomputes, so what was agreed is what is charged.
-export function EnrollForm({ options }: { options: EnrollOption[] }) {
+// How to start comes first (section 12): the trial selected unless a link
+// asked for "now"; someone who's had a trial sees only "Subscribe now", and
+// why. Changing the start or the plan is a new agreement: the box unticks.
+export function EnrollForm({
+  options,
+  starts,
+  initialStart,
+}: {
+  options: EnrollOption[];
+  starts: Start[];
+  initialStart: Start;
+}) {
+  const [start, setStart] = useState<Start>(initialStart);
   const [plan, setPlan] = useState<Plan>("monthly");
   const [consent, setConsent] = useState(false);
   const [state, action, pending, submit] = useActionForm<CheckoutState>(startCheckoutAction, undefined);
 
-  const selected = options.find((o) => o.plan === plan) ?? options[0];
+  const selectedPlan = options.find((o) => o.plan === plan) ?? options[0];
+  const selected = selectedPlan.starts[start] ?? selectedPlan.starts.now!;
   const saving = annualSaving(options);
   const termsIdx = selected.wording.lastIndexOf("Terms of Service");
 
   return (
     <form action={action} onSubmit={submit} className="mt-6 flex flex-col gap-6">
+      {starts.length > 1 ? (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-3 text-base font-semibold text-ink">How would you like to start?</legend>
+          {starts.map((s) => (
+            <label
+              key={s}
+              className="flex cursor-pointer items-start gap-3 rounded-2xl border border-field-border bg-surface p-4 transition-colors duration-150 has-[:checked]:border-action has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-action has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-page"
+            >
+              <input
+                type="radio"
+                name="start"
+                value={s}
+                checked={start === s}
+                onChange={() => {
+                  setStart(s);
+                  setConsent(false);
+                }}
+                className="mt-1 h-4 w-4 shrink-0 accent-action focus-visible:outline-none"
+              />
+              <span className="flex flex-col gap-1">
+                <span className="text-sm font-semibold text-ink">{startLabel(s)}</span>
+                <span className="text-sm text-ink-secondary">{selectedPlan.starts[s]?.summary}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      ) : (
+        <>
+          <input type="hidden" name="start" value="now" />
+          <p className="text-sm text-ink-secondary">{TRIAL_USED_LINE}</p>
+        </>
+      )}
+
       <fieldset className="flex flex-col gap-2">
         <legend className="sr-only">Plan</legend>
         <div className="flex flex-wrap gap-2">

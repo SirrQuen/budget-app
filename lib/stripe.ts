@@ -36,16 +36,19 @@ export async function priceFor(plan: Plan): Promise<Stripe.Price> {
 
 /**
  * One free trial per person (ruling 8): any Stripe customer with this email
- * that ever had a subscription with a trial means no trial now. Stripe
- * customers are never deleted, so this holds after an account is deleted,
- * with Sorrel storing nothing.
+ * that ever had a subscription means no trial now -- with a trial or
+ * without one, since choosing "Subscribe now" uses the trial up too
+ * (section 12), so nobody can cancel and come back for one. A subscription
+ * that never started (incomplete_expired: its first payment never went
+ * through) doesn't count. Stripe customers are never deleted, so this holds
+ * after an account is deleted, with Sorrel storing nothing.
  */
 export async function trialEligible(email: string): Promise<boolean> {
   const safe = email.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   const customers = await stripe().customers.search({ query: `email:'${safe}'`, limit: 20 });
   for (const customer of customers.data) {
     const subs = await stripe().subscriptions.list({ customer: customer.id, status: "all", limit: 100 });
-    if (subs.data.some((s) => s.trial_start !== null)) return false;
+    if (subs.data.some((s) => s.status !== "incomplete_expired")) return false;
   }
   return true;
 }

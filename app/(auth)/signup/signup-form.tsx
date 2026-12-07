@@ -13,6 +13,7 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal";
 import { rememberSignupEmail } from "@/lib/auth/signupEmailHandoff";
 import { NAME_MAX, PREFERRED_NAME_MAX } from "@/lib/displayName";
+import type { Start } from "@/lib/billing";
 import {
   PASSWORD_RULES,
   validateSignup,
@@ -47,7 +48,7 @@ const FIELD_ORDER: SignupField[] = [
 // everything the user typed -- React resets uncontrolled fields after a form
 // action. Each field validates when the user leaves it, and again as they
 // edit it once it has shown an error; submit validates everything.
-export function SignupForm() {
+export function SignupForm({ start = null }: { start?: Start | null }) {
   const [state, action, pending, submit] = useActionForm<SignupActionState>(
     signup,
     undefined,
@@ -121,6 +122,7 @@ export function SignupForm() {
 
   return (
     <form action={action} onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+      {start ? <input type="hidden" name="start" value={start} /> : null}
       {/* First, so someone without a code finds out before typing the rest. */}
       <FormField
         label="Beta access code"

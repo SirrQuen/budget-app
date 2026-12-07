@@ -8,11 +8,14 @@ import {
   CONSENT_WORDING_VERSION,
   ENROLL_PATH,
   PLANS,
+  TRIAL_USED_LINE,
   consentWording,
   isLiveSubscription,
+  parseStart,
   payLines,
   type Plan,
 } from "@/lib/billing";
+import { forgetAskedStart } from "@/lib/billingStart";
 import { BillingUnavailableError, previewPlan, priceFor, stripe, trialEligible } from "@/lib/stripe";
 
 export type CheckoutState = { error?: string } | undefined;
@@ -29,7 +32,8 @@ function siteUrl(): string {
 /**
  * "Continue to secure payment" on /billing/enroll (Payments.md section 4).
  * Subscription-mode Checkout, card required, the Terms of Service checkbox
- * required, a 14-day trial for a person who has never had one (ruling 8).
+ * required, and the start the person chose (section 12): a 14-day trial,
+ * only for someone who has never subscribed (ruling 8), or paying today.
  * client_reference_id and the subscription's metadata carry the user id,
  * set HERE, on the server -- never by email matching. The consent is
  * recorded before the person is sent to Stripe (ruling 4).
@@ -44,6 +48,10 @@ export async function startCheckoutAction(_prev: CheckoutState, formData: FormDa
   }
   // The checkbox starts unticked; the button is disabled until it's ticked.
   // Checked again here: a Server Action is a public endpoint.
+  const start = parseStart(formData.get("start"));
+  if (!start) {
+    return { error: "Choose a free trial or subscribing now." };
+  }
   if (formData.get("consent") !== "on") {
     return { error: "Tick the box to agree before you continue." };
   }
@@ -67,7 +75,13 @@ export async function startCheckoutAction(_prev: CheckoutState, formData: FormDa
 
   let url: string;
   try {
-    const trial = await trialEligible(user.email);
+    // The trial is the person's choice (section 12), and only theirs to
+    // make once: a used trial -- or an earlier "Subscribe now" -- refuses
+    // it here too, since the page may be older than that subscription.
+    if (start === "trial" && !(await trialEligible(user.email))) {
+      return { error: `${TRIAL_USED_LINE} Check the figures and agree again.` };
+    }
+    const trial = start === "trial";
     const preview = await previewPlan(plan, { customerId, trial });
     const wording = consentWording(preview, timeZone);
     // The figures moved since the page was drawn (a price change, or the
@@ -116,6 +130,7 @@ export async function startCheckoutAction(_prev: CheckoutState, formData: FormDa
         amount_cents: preview.amountCents,
         first_charge_at: new Date(preview.firstChargeAt * 1000).toISOString(),
         trial_days: preview.trialDays,
+        start,
         time_zone: timeZone,
         lines: payLines(preview, timeZone),
       },
@@ -133,6 +148,9 @@ export async function startCheckoutAction(_prev: CheckoutState, formData: FormDa
     }
     return { error: STRIPE_DOWN };
   }
+
+  // A link's preselection has done its job once Checkout opens.
+  await forgetAskedStart();
 
   // Outside the try: redirect() throws NEXT_REDIRECT.
   redirect(url);

@@ -179,8 +179,11 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     on production: rls-isolation-test.sql 904 rows, 0 false, ALL PASS;
     billing-test.sql 76 rows, 0 false, ALL PASS; main deployed
     2026-12-06. The privacy and terms text
-    waits for the lawyer (section 9). Next: section 12 (trial or pay
-    now) on its own branch after Build A merges (ruled 2026-12-06).
+    waits for the lawyer (section 9). Section 12 (trial or pay now,
+    ruled 2026-12-06) started 2026-12-06 on `billing-trial-or-pay-now`:
+    no migration; npm test 1116 pass, lint clean. Waiting for browser
+    and Stripe test-mode verification on dev (both starts, used trial,
+    `?start=` through signup and on enroll).
 
 ## Launch blockers still open
 

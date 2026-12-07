@@ -578,3 +578,11 @@ Regular users choose how to start. Founding 50 members are unaffected: their 3 f
 - **The marketing site** can link straight to either choice (for example `?start=trial` or `?start=now`). After signing up, the person lands on the enrollment screen with that option preselected. They still confirm it there.
 - **Before launch** (`BILLING_LIVE_AT` not reached), nobody sees the enrollment prompt. The beta works exactly as it does now. On dev, the prompt appears straight after signup only because `live_at` is set for testing.
 - **Emails:** "Subscribe now" skips the trial reminders. The confirmation email and Stripe's receipt for the first payment still go out.
+
+### As built (branch `billing-trial-or-pay-now`, 2026-12-06)
+
+- **No migration.** The `enrolled` email already has its no-trial form (from the period end), and the trial reminders (Sorrel's own and Stripe's 7-day one) only follow a trialing subscription. The chosen start is recorded in `billing_consents.shown` (`start`), next to `trial_days`.
+- **Eligibility** (`trialEligible()`, `lib/stripe.ts`): any Stripe subscription ever held under the email ends it, with a trial or without one. The only exception is `incomplete_expired`, a subscription whose first payment never went through. Before this branch only a subscription that had a trial counted.
+- **Figures:** one Stripe preview per plan, charged now; the trial's figures are that preview with the first charge 14 days later (`withStart()`, `lib/billing.ts`). The server checks the start again. A trial asked for after the trial was used is refused with the "already had a free trial" line.
+- **`?start=`**: the confirmation email always links to `/dashboard`, so `/signup?start=` is carried in the cookie `sorrel_billing_start` (7 days, httpOnly, `lib/billingStart.ts`). The signup action sets it only once the account exists. Checkout clears it when it opens. `/billing/enroll?start=` takes precedence over the cookie. The privacy policy's cookie paragraph lists it. If the email is opened on another device, the trial is selected, which is the default.
+- **Checkout's button** says "Start trial" or "Subscribe" by itself, depending on whether the session has a trial.

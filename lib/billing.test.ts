@@ -16,6 +16,13 @@ import {
   formatInstantDate,
   hasAccess,
   payLines,
+  parseStart,
+  chooseStart,
+  withStart,
+  startLabel,
+  startSummary,
+  TRIAL_DAYS,
+  TRIAL_USED_LINE,
   reachableWithoutAccess,
   type BillingState,
   type BillingStatus,
@@ -121,6 +128,56 @@ test("the consent names the amount and the day of the first charge", () => {
   assert.deepEqual(payLines(TRIAL, "UTC"), ["Today: $0", "14 free days, until December 19, 2026", "Then $6.99 / month"]);
   // Never an exclamation mark beside a figure (CLAUDE.md "Voice").
   assert.doesNotMatch(consentWording(TRIAL, "UTC") + payLines(TRIAL, "UTC").join(" "), /!/);
+});
+
+// --- Trial or pay now (section 12) ---
+
+const NOW_MONTHLY: PlanPreview = {
+  plan: "monthly",
+  amountCents: 699,
+  firstChargeAt: Date.UTC(2026, 11, 5, 18, 0, 0) / 1000,
+  trialDays: 0,
+};
+
+test("a start is only ever trial or now", () => {
+  assert.equal(parseStart("trial"), "trial");
+  assert.equal(parseStart("now"), "now");
+  for (const v of ["", "Trial", "free", undefined, null, ["now"], 1]) assert.equal(parseStart(v), null, String(v));
+});
+
+test("the trial is selected by default; a link can preselect either; a used trial leaves only now", () => {
+  assert.equal(chooseStart(null, true), "trial");
+  assert.equal(chooseStart("now", true), "now");
+  assert.equal(chooseStart("trial", true), "trial");
+  assert.equal(chooseStart(null, false), "now");
+  assert.equal(chooseStart("trial", false), "now");
+});
+
+test("the trial moves the first charge 14 days on from the same Stripe figure", () => {
+  assert.deepEqual(withStart(NOW_MONTHLY, "now"), NOW_MONTHLY);
+  const trial = withStart(NOW_MONTHLY, "trial");
+  assert.equal(trial.amountCents, 699);
+  assert.equal(trial.trialDays, TRIAL_DAYS);
+  assert.equal(trial.firstChargeAt - NOW_MONTHLY.firstChargeAt, TRIAL_DAYS * 86_400);
+  assert.throws(() => withStart(trial, "trial"));
+});
+
+test("each option says what it costs today and when the next charge is", () => {
+  assert.equal(startLabel("trial"), "Try it free for 14 days");
+  assert.equal(startLabel("now"), "Subscribe now");
+  assert.equal(
+    startSummary(withStart(NOW_MONTHLY, "trial"), "UTC"),
+    "$0 today. Then $6.99 / month from December 19, 2026. Card needed; cancel any time before December 19, 2026 and you won't be charged.",
+  );
+  assert.equal(startSummary(NOW_MONTHLY, "UTC"), "$6.99 today, then monthly. No free trial.");
+  assert.equal(
+    startSummary({ ...NOW_MONTHLY, plan: "annual", amountCents: 7000 }, "UTC"),
+    "$70.00 today, then yearly. No free trial.",
+  );
+  // "Subscribe now" agrees to a charge today, and its figures say so.
+  assert.match(consentWording(NOW_MONTHLY, "UTC"), /\$6\.99 today/);
+  assert.deepEqual(payLines(NOW_MONTHLY, "UTC"), ["Today: $6.99", "Then $6.99 / month"]);
+  assert.doesNotMatch(startSummary(NOW_MONTHLY, "UTC") + startSummary(withStart(NOW_MONTHLY, "trial"), "UTC") + TRIAL_USED_LINE, /!/);
 });
 
 const BASE: BillingStatus = {

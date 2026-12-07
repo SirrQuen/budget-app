@@ -226,6 +226,59 @@ export function cancelLine(preview: PlanPreview, timeZone: string | null): strin
   return "Cancel any time in Settings → Billing. You keep full access until the end of what you've paid for.";
 }
 
+// --- Trial or pay now (section 12) ------------------------------------------
+
+/** How a regular user starts: the 14-day trial, or paying today. */
+export type Start = "trial" | "now";
+
+export const STARTS: readonly Start[] = ["trial", "now"];
+
+/** A `start` from a link, a cookie or a form: "trial" or "now", else null. */
+export function parseStart(value: unknown): Start | null {
+  return value === "trial" || value === "now" ? value : null;
+}
+
+/**
+ * Which option the screen selects: the one a link asked for, else the
+ * trial (selected by default). Someone who has had a trial -- or who
+ * subscribed straight away before -- can only start now.
+ */
+export function chooseStart(asked: Start | null, trialAvailable: boolean): Start {
+  if (!trialAvailable) return "now";
+  return asked ?? "trial";
+}
+
+/** The line shown instead of the choice when the trial has been used. */
+export const TRIAL_USED_LINE = "You've already had a free trial, so your subscription starts today.";
+
+/**
+ * A plan's preview for one start, from its no-trial preview (Stripe's
+ * figure, charged now). The trial moves the first charge TRIAL_DAYS days
+ * on, exactly as previewPlan() does.
+ */
+export function withStart(preview: PlanPreview, start: Start): PlanPreview {
+  if (preview.trialDays !== 0) {
+    throw new Error("withStart: expects the no-trial preview");
+  }
+  if (start === "now") return preview;
+  return { ...preview, firstChargeAt: preview.firstChargeAt + TRIAL_DAYS * 86_400, trialDays: TRIAL_DAYS };
+}
+
+/** The option's label (section 12). */
+export function startLabel(start: Start): string {
+  return start === "trial" ? `Try it free for ${TRIAL_DAYS} days` : "Subscribe now";
+}
+
+/** The option's description, for the plan picked (section 12). */
+export function startSummary(preview: PlanPreview, timeZone: string | null): string {
+  const amount = formatCents(preview.amountCents);
+  if (preview.trialDays > 0) {
+    const when = formatInstantDate(preview.firstChargeAt, timeZone);
+    return `$0 today. Then ${amount} / ${perPeriod(preview.plan)} from ${when}. Card needed; cancel any time before ${when} and you won't be charged.`;
+  }
+  return `${amount} today, then ${preview.plan === "annual" ? "yearly" : "monthly"}. No free trial.`;
+}
+
 // --- The calm lines (sections 7 and 8) --------------------------------------
 
 export type BillingLine =
