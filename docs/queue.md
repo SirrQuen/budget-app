@@ -206,7 +206,12 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
       December 21 04:35 UTC (December 20 in the user's zone); `enrolled`
       queued with that trial end; the consent records start trial,
       trial_days 14.
-    Still to verify: `/signup?start=now` through the email link (Matt).
+    - `/signup?start=now` (2026-12-07): the page carries the hidden
+      start=now; a successful signup set the httpOnly
+      `sorrel_billing_start` (a same-named JS cookie was refused); enroll
+      then opened on Subscribe now. Plain `/signup` sets nothing, and
+      enroll opens on the trial.
+    All section 12 verification passed.
 
 ## Launch blockers still open
 
