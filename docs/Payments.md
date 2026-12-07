@@ -129,9 +129,11 @@ Do these yourself, in the Stripe dashboard. Never paste a secret key into chat o
 16. **For local dev:** install the Stripe CLI. On Windows, download it from Stripe's docs or run `scoop install stripe`. Then:
     ```
     stripe login
-    stripe listen --events checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.trial_will_end,invoice.paid,invoice.payment_failed,charge.dispute.created --forward-to localhost:3000/api/stripe/webhook
+    stripe listen --events "checkout.session.completed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,customer.subscription.trial_will_end,invoice.paid,invoice.payment_failed,charge.dispute.created" --forward-to localhost:3000/api/stripe/webhook
     ```
-    **`--events` is required** (CLI 1.55, found 2026-12-05): without it the listener forwards nothing. Run **one** listener only. Each event arrives twice per listener (once per API version), and the webhook ignores the repeat. If `stripe` reports an expired token, run `stripe login` again and restart the listener: it stops without saying so. An event that fired while no listener was connected never reaches the app; resend it with `stripe events resend evt_…` once one is running.
+    **`--events` is required** (CLI 1.55, found 2026-12-05): without it the listener forwards nothing. **Keep the quotes around the list.** Unquoted, PowerShell splits it at the commas and the CLI receives one space-joined name. It warns `which isn't a valid event`, then prints `Ready!` and forwards nothing (found 2026-12-06). A Ready line with that WARN above it is not a working listener. Run **one** listener only. Each event arrives twice per listener (once per API version), and the webhook ignores the repeat. If `stripe` reports an expired token, run `stripe login` again and restart the listener: it stops without saying so.
+
+    An event that fired while no listener was connected never reaches the app. Resend it with `stripe events resend evt_…` once one is running. If that doesn't arrive, fire a fresh event instead, for example `stripe subscriptions update sub_… -d "metadata[zz_verify]=1"`. The webhook syncs the whole subscription from `customer.subscription.updated`, linking the customer and queueing `enrolled` the first time it sees it live (migration 87).
     It prints a `whsec_…` signing secret. Paste it into `.env.local` as `STRIPE_WEBHOOK_SECRET`.
 17. **For Vercel previews:** Developers → Webhooks → **Add endpoint**, using the preview URL plus `/api/stripe/webhook` and the event list from section 6. Put its signing secret in Vercel's Preview environment.
 18. **Live mode, at launch only:**

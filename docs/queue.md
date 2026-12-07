@@ -181,9 +181,26 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     2026-12-06. The privacy and terms text
     waits for the lawyer (section 9). Section 12 (trial or pay now,
     ruled 2026-12-06) started 2026-12-06 on `billing-trial-or-pay-now`:
-    no migration; npm test 1116 pass, lint clean. Waiting for browser
-    and Stripe test-mode verification on dev (both starts, used trial,
-    `?start=` through signup and on enroll).
+    no migration; npm test 1116 pass, lint clean. Browser and Stripe
+    test-mode verification on sorrel-dev (tztbebdzlezlhvsbylsf),
+    2026-12-06, passed so far:
+    - the choice is shown with the trial selected by default;
+    - the figures follow the plan;
+    - changing the start or the plan unticks the box;
+    - `?start=now` on enroll preselects Subscribe now, and a junk value
+      falls back to the trial;
+    - Subscribe now: Checkout shows "Subscribe", no trial; the welcome
+      page says today $6.99, next January 6, 2027; the consent records
+      start now, trial_days 0;
+    - the webhook wrote the subscription active with no trial, and
+      queued `enrolled` with no trial_end;
+    - Settings → Billing reads "Active · $6.99 on January 6, 2027";
+      enroll then says "You're subscribed";
+    - the same email then sees only Subscribe now, with the trial-used
+      line;
+    - a trial posted from an old page is refused.
+    Still to verify: a trial start (a second never-subscribed ZZ
+    account), and `/signup?start=now` through the email link.
 
 ## Launch blockers still open
 
