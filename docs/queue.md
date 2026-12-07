@@ -198,9 +198,15 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
       enroll then says "You're subscribed";
     - the same email then sees only Subscribe now, with the trial-used
       line;
-    - a trial posted from an old page is refused.
-    Still to verify: a trial start (a second never-subscribed ZZ
-    account), and `/signup?start=now` through the email link.
+    - a trial posted from an old page is refused;
+    - trial start on a second never-subscribed ZZ account: Checkout
+      shows "14 days free, then $6.99 per month starting December 20,
+      2026" and "Start trial"; the welcome page says "Free until
+      December 20, 2026"; the webhook wrote it trialing, trial end
+      December 21 04:35 UTC (December 20 in the user's zone); `enrolled`
+      queued with that trial end; the consent records start trial,
+      trial_days 14.
+    Still to verify: `/signup?start=now` through the email link (Matt).
 
 ## Launch blockers still open
 
