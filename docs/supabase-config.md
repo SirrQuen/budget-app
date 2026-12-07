@@ -78,8 +78,15 @@ dashboard (Authentication / Settings), then keep this file current.
   2026-10-12. DMARC exists (below); SPF and DKIM are awaiting Matt's
   confirmation that Resend shows them Verified -- launch blocker 5 until
   then. Sending and receiving for mysorrel.com: "Outside Supabase" below.
+  sorrel-dev (tztbebdzlezlhvsbylsf): custom SMTP is OFF (read by Matt
+  2026-12-07). Dev sends through Supabase's built-in mailer, whose
+  hourly email cap is fixed: raising "emails per hour" doesn't lift it.
+  Signup testing on dev stops at `429: email rate limit exceeded` after a
+  few confirmation emails (docs/phase-7-findings.md, "sorrel-dev's email
+  rate limit blocks signup verification").
 - **Rate limits** (emails/hour, sign-ups, token refreshes, verifications)
-  -- TODO.
+  -- TODO. sorrel-dev's emails/hour was raised 2026-12-07 (value not
+  recorded); it has no effect without custom SMTP.
 - **Providers enabled** -- TODO (the app uses email + password only).
 - **Password requirements, leaked-password protection** -- TODO.
 - **Session settings** -- INTENDED, not yet confirmed (decided

@@ -3399,15 +3399,14 @@ where-you-heard question.
 
 ## sorrel-dev's email rate limit blocks signup verification (2026-12-07)
 
-**Status:** open, Matt to check. Raised 2026-12-06 and again 2026-12-07,
+**Status:** cause confirmed 2026-12-07: custom SMTP is off on sorrel-dev
+(read by Matt). Open until Matt either sets up Resend SMTP on dev or
+accepts the fixed cap. Raised 2026-12-06 and again 2026-12-07,
 both times while verifying section 12's `/signup?start=now` on
 sorrel-dev (tztbebdzlezlhvsbylsf). Signup refused with `429: email rate
 limit exceeded` (`over_email_send_rate_limit`; the form says "Too many
 attempts"). Raising the emails-per-hour limit in the dashboard didn't
-clear it. Likely cause, not confirmed: sorrel-dev has no custom SMTP,
-so Supabase's built-in mailer and its fixed hourly cap apply. Custom
-SMTP through Resend is recorded only for production
-(docs/supabase-config.md, "SMTP"). Check Authentication → Emails → SMTP
-Settings on sorrel-dev and record the answer in docs/supabase-config.md,
-whose "Rate limits" entry is still TODO. Setting up Resend SMTP on dev
-adds no processor: Resend is already one.
+clear it, because without custom SMTP Supabase's built-in mailer and
+its fixed hourly cap apply (recorded in docs/supabase-config.md,
+"SMTP"). Setting up Resend SMTP on dev adds no processor: Resend is
+already one.
