@@ -211,7 +211,12 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
       `sorrel_billing_start` (a same-named JS cookie was refused); enroll
       then opened on Subscribe now. Plain `/signup` sets nothing, and
       enroll opens on the trial.
-    All section 12 verification passed.
+    All section 12 verification passed. Merged to main 2026-12-07 by
+    Matt (fast-forward, `c532cf4`); no migration, nothing pushed to
+    either database. Deployed 2026-12-07: mysorrel.com/privacy serves
+    "Last updated: December 6, 2026" with the `sorrel_billing_start`
+    line. No tester note: production is in beta (live_at null), so
+    nothing a tester sees moved.
 
 ## Launch blockers still open
 
