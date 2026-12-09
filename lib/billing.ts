@@ -50,7 +50,37 @@ export type BillingStatus = {
   stripeCustomerId: string | null;
   endedAt: string | null;
   deletionOn: string | null;
+  // --- Build B (migration 90) ---
+  /** billing_founding_offer(): THE founding-offer rule's answer. */
+  foundingOffer: FoundingOffer;
+  /** When the claim window closes (live_at + 30 days); null before launch. */
+  foundingOfferEndsAt: string | null;
+  /** The subscription is the user's founding one. */
+  founding: boolean;
+  /** Its founding schedule is still attached: cancel and undo are Sorrel's own. */
+  foundingScheduled: boolean;
+  forfeitedAt: string | null;
+  /** Founding-price payments in all (6 monthly, 1 annual) and still to make. */
+  discountPaymentsTotal: number | null;
+  discountPaymentsRemaining: number | null;
+  /** When the first regular-price payment is due. */
+  discountEndsAt: string | null;
+  discountLastPaymentAt: string | null;
+  /** The next charge past any free months, and Stripe's figure for it. */
+  nextPaymentAt: string | null;
+  nextPaymentAmount: string | null;
+  referralMonthsEarned: number;
+  referralMonthsPending: number;
 };
+
+/** billing_founding_offer()'s answers (migration 90). */
+export type FoundingOffer =
+  | "eligible"
+  | "not_live"
+  | "not_member"
+  | "claimed"
+  | "window_closed"
+  | "subscribed";
 
 export function hasAccess(state: BillingState): boolean {
   return state === "beta" || state === "subscribed" || state === "launch_window";
@@ -347,4 +377,299 @@ export function deletionWithSubscriptionText(status: BillingStatus | null, timeZ
     return `Your free trial runs until ${date}. Deleting your account now ends it immediately; you won't be charged. To keep using Sorrel until ${date}, cancel your subscription instead and delete your account later.`;
   }
   return `You've paid through ${date}. Deleting your account now ends your access immediately, with no refund. To keep using Sorrel until ${date}, cancel your subscription instead and delete your account later.`;
+}
+
+// --- The Founding 50 (section 3, Build B) -----------------------------------
+
+/** The one coupon (section 2, step 8): 50% off, forever; phase 2 limits it. */
+export const FOUNDING_COUPON = "founding_half";
+
+/** Phase 1: the free months (section 3.1). */
+export const FOUNDING_FREE_MONTHS = 3;
+
+/**
+ * Phase 2: how many payments carry the coupon. The SAME numbers as the
+ * founding_claims_payments_check constraint in migration 90;
+ * lib/billing.test.ts reads them from there.
+ */
+export const FOUNDING_DISCOUNT_PAYMENTS: Record<Plan, number> = { monthly: 6, annual: 1 };
+
+/** Months in one billing period. */
+export const PLAN_INTERVAL_MONTHS: Record<Plan, number> = { monthly: 1, annual: 12 };
+
+/** Where the Founding 50 terms are published (section 4). */
+export const FOUNDING_TERMS_PATH = "/beta/terms";
+
+/** The founding offer is the person's to take: shown and accepted. */
+export function foundingOfferOpen(status: Pick<BillingStatus, "foundingOffer"> | null): boolean {
+  return status?.foundingOffer === "eligible";
+}
+
+/**
+ * Unix seconds plus whole calendar months, in UTC, keeping the time of day
+ * and the day of the month -- clamped to the month's last day (January 31
+ * + 1 month = February 28). How Stripe counts a phase's months (ruling 5:
+ * later dates may be calculated; a test-clock run checks them against
+ * Stripe's own, including the 29th-31st).
+ */
+export function addMonthsUTC(seconds: number, months: number): number {
+  const d = new Date(seconds * 1000);
+  const y = d.getUTCFullYear();
+  const m = d.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return (
+    Date.UTC(y, m, Math.min(d.getUTCDate(), lastDay), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()) / 1000
+  );
+}
+
+/**
+ * Whole months from start to end, when end is start plus some months (to
+ * within a day, which absorbs a phase boundary Stripe rounded); else null.
+ */
+export function monthsBetween(start: number, end: number): number | null {
+  if (end < start) return null;
+  for (let k = 0; k <= 120; k++) {
+    const at = addMonthsUTC(start, k);
+    if (Math.abs(at - end) <= 86_400) return k;
+    if (at > end) return null;
+  }
+  return null;
+}
+
+/** "September 2027": an instant's month in the user's zone. */
+export function formatInstantMonth(instant: string | number | Date, timeZone: string | null): string {
+  const d = instant instanceof Date ? instant : new Date(typeof instant === "number" ? instant * 1000 : instant);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: zoneOrUtc(timeZone),
+    month: "long",
+    year: "numeric",
+  }).format(d);
+}
+
+/** What /billing/enroll shows a Founding 50 member for one plan. */
+export type FoundingPreview = {
+  plan: Plan;
+  /** Stripe's figure for a founding_half payment, in cents. */
+  discountedCents: number;
+  /** The plan's regular price, in cents. */
+  regularCents: number;
+  /** Unix seconds: the first charge, when the free months end. */
+  firstChargeAt: number;
+  /** Unix seconds: the first regular-price payment. */
+  discountEndsAt: number;
+  discountPayments: number;
+};
+
+/**
+ * The founding figures from Stripe's two amounts and the moment the
+ * schedule would start: FOUNDING_FREE_MONTHS free, then the discounted
+ * payments, then the regular price (section 3.1).
+ */
+export function foundingPreview(plan: Plan, discountedCents: number, regularCents: number, now: number): FoundingPreview {
+  const firstChargeAt = addMonthsUTC(now, FOUNDING_FREE_MONTHS);
+  const discountPayments = FOUNDING_DISCOUNT_PAYMENTS[plan];
+  return {
+    plan,
+    discountedCents,
+    regularCents,
+    firstChargeAt,
+    discountEndsAt: addMonthsUTC(firstChargeAt, discountPayments * PLAN_INTERVAL_MONTHS[plan]),
+    discountPayments,
+  };
+}
+
+/** The "What you'll pay" lines for a Founding 50 member (section 4). */
+export function foundingPayLines(p: FoundingPreview, timeZone: string | null): string[] {
+  const first = formatInstantDate(p.firstChargeAt, timeZone);
+  const discounted = formatCents(p.discountedCents);
+  const regular = formatCents(p.regularCents);
+  if (p.plan === "annual") {
+    return [
+      "Today: $0",
+      `${FOUNDING_FREE_MONTHS} free months, until ${first}`,
+      `Then ${discounted} for your first year (charged ${first})`,
+      `Then ${regular} / year`,
+    ];
+  }
+  return [
+    "Today: $0",
+    `${FOUNDING_FREE_MONTHS} free months, until ${first}`,
+    `Then ${discounted} / month for your next ${p.discountPayments} payments, until ${formatInstantMonth(p.discountEndsAt, timeZone)}`,
+    `Then ${regular} / month`,
+  ];
+}
+
+/** The line under the founding figures (section 4). */
+export function foundingCancelLine(p: FoundingPreview, timeZone: string | null): string {
+  const first = formatInstantDate(p.firstChargeAt, timeZone);
+  return `We'll email you at least 7 days before your first payment. Cancel any time before ${first} in Settings → Billing and you won't be charged.`;
+}
+
+/**
+ * The founding consent wording's version. Bump it whenever
+ * foundingConsentWording() changes: billing_consents records it.
+ */
+export const FOUNDING_CONSENT_WORDING_VERSION = "2026-12-07.founding.1";
+
+/** The founding consent sentence, exactly as shown and recorded (section 4). */
+export function foundingConsentWording(p: FoundingPreview, timeZone: string | null): string {
+  return `I agree that Sorrel will charge my card ${formatCents(p.discountedCents)} on ${formatInstantDate(p.firstChargeAt, timeZone)} and then as shown above until I cancel. I've read the Founding 50 terms and Terms of Service.`;
+}
+
+/** The founding offer, closed: said once, quietly, above the regular plans. */
+export function foundingClosedLine(status: Pick<BillingStatus, "foundingOffer" | "foundingOfferEndsAt">, timeZone: string | null): string | null {
+  if (status.foundingOffer !== "window_closed" || !status.foundingOfferEndsAt) return null;
+  return `Your Founding 50 offer was open until ${formatInstantDate(status.foundingOfferEndsAt, timeZone)}. These are the regular plans.`;
+}
+
+// --- The schedule's phases (pure) --------------------------------------------
+
+/**
+ * One phase of a founding schedule, in months: what it is, whether it's
+ * free (a trial phase) and whether it carries founding_half. Stripe's phase
+ * metadata `sorrel_phase` carries the kind.
+ */
+export type PhaseKind = "free" | "founding" | "regular" | "reward";
+
+export type PhaseSpec = { kind: PhaseKind; months: number; trial: boolean; discounted: boolean };
+
+/** The three phases (section 3.1); the last runs one period, then the schedule releases. */
+export function foundingPhases(plan: Plan): PhaseSpec[] {
+  return [
+    { kind: "free", months: FOUNDING_FREE_MONTHS, trial: true, discounted: false },
+    {
+      kind: "founding",
+      months: FOUNDING_DISCOUNT_PAYMENTS[plan] * PLAN_INTERVAL_MONTHS[plan],
+      trial: false,
+      discounted: true,
+    },
+    { kind: "regular", months: PLAN_INTERVAL_MONTHS[plan], trial: false, discounted: false },
+  ];
+}
+
+const KINDS: readonly PhaseKind[] = ["free", "founding", "regular", "reward"];
+
+/** Phases as one short string, for the schedule's metadata (500 characters at most). */
+export function encodePhases(phases: PhaseSpec[]): string {
+  return phases.map((p) => `${p.kind}.${p.months}.${p.trial ? 1 : 0}.${p.discounted ? 1 : 0}`).join(",");
+}
+
+export function decodePhases(value: string | null | undefined): PhaseSpec[] | null {
+  if (value === null || value === undefined) return null;
+  if (value === "") return [];
+  const out: PhaseSpec[] = [];
+  for (const part of value.split(",")) {
+    const m = /^([a-z]+)\.(\d{1,3})\.([01])\.([01])$/.exec(part);
+    if (!m || !KINDS.includes(m[1] as PhaseKind) || Number(m[2]) < 1) return null;
+    out.push({ kind: m[1] as PhaseKind, months: Number(m[2]), trial: m[3] === "1", discounted: m[4] === "1" });
+  }
+  return out;
+}
+
+/**
+ * The phase in effect now, split where the current period ends (`base`):
+ * the part from base to the phase's end, if any, still to come.
+ */
+export type CurrentPhase = PhaseSpec & { start: number; end: number };
+
+export function remainderOf(current: CurrentPhase, base: number): PhaseSpec | null {
+  if (base >= current.end - 86_400) return null;
+  const months = monthsBetween(base, current.end);
+  if (months === null || months < 1) {
+    throw new Error("remainderOf: the phase doesn't end a whole number of months after the period");
+  }
+  return { ...current, months };
+}
+
+/**
+ * Referral months on a schedule (section 3.2): the current phase ends where
+ * the current period ends; then `months` free; then whatever was still to
+ * come, unchanged -- so no founding payment is used up, and the next payment
+ * moves `months` later. Nothing is charged, credited or prorated: the split
+ * falls on a period boundary.
+ */
+export function phasesWithFreeMonths(current: CurrentPhase, later: PhaseSpec[], base: number, months: number): {
+  currentEnd: number;
+  after: PhaseSpec[];
+} {
+  const rest = remainderOf(current, base);
+  return {
+    currentEnd: base,
+    after: [{ kind: "reward", months, trial: true, discounted: false }, ...(rest ? [rest] : []), ...later],
+  };
+}
+
+/**
+ * Sorrel's own cancel of a founding schedule (ruled 2026-12-07): it ends
+ * when the current period ends; what was still to come is kept, encoded, so
+ * an undo restores it exactly.
+ */
+export function phasesForCancel(current: CurrentPhase, later: PhaseSpec[], base: number): {
+  currentEnd: number;
+  pending: PhaseSpec[];
+} {
+  const rest = remainderOf(current, base);
+  return { currentEnd: base, pending: [...(rest ? [rest] : []), ...later] };
+}
+
+// --- Settings → Billing, Build B --------------------------------------------
+
+/** "4 of 6 payments left" -- the founding price, while it lasts. */
+export function foundingPaymentsLine(
+  status: Pick<BillingStatus, "founding" | "forfeitedAt" | "plan" | "discountPaymentsTotal" | "discountPaymentsRemaining" | "discountEndsAt">,
+  timeZone: string | null,
+): string | null {
+  if (!status.founding || status.forfeitedAt || status.discountPaymentsRemaining === null) return null;
+  const left = status.discountPaymentsRemaining;
+  if (left <= 0) return "Your founding-price payments are complete";
+  if (status.plan === "annual") return "Your first paid year is at the founding price";
+  const total = status.discountPaymentsTotal ?? left;
+  const until = status.discountEndsAt ? `, then the regular price from ${formatInstantDate(status.discountEndsAt, timeZone)}` : "";
+  return `${left} of ${total} payments left at the founding price${until}`;
+}
+
+/** "2 earned · 1 on its way" -- referral months (section 4). */
+export function referralMonthsLine(status: Pick<BillingStatus, "referralMonthsEarned" | "referralMonthsPending">): string | null {
+  const earned = status.referralMonthsEarned;
+  const pending = status.referralMonthsPending;
+  if (earned <= 0 && pending <= 0) return null;
+  const parts: string[] = [];
+  if (earned > 0) parts.push(`${earned} ${earned === 1 ? "month" : "months"} earned`);
+  if (pending > 0) parts.push(`${pending} on ${pending === 1 ? "its" : "their"} way`);
+  return parts.join(" · ");
+}
+
+/** The next payment Settings shows: past any free months, Stripe's figure. */
+export function nextPayment(
+  status: Pick<BillingStatus, "status" | "trialEnd" | "currentPeriodEnd" | "amount" | "nextPaymentAt" | "nextPaymentAmount">,
+): { at: string; amount: string | null } | null {
+  const at = status.nextPaymentAt ?? (status.status === "trialing" ? status.trialEnd : status.currentPeriodEnd);
+  if (!at) return null;
+  return { at, amount: status.nextPaymentAmount ?? status.amount };
+}
+
+/**
+ * What launch means for an account that exists today (ruled 2026-12-07):
+ * word for word in the launch email and the master terms. Gated on go-live
+ * with the terms (ruled 2026-12-08): the app doesn't show it before
+ * live_at; lib/legal.test.ts checks the terms carry it.
+ */
+export const PRE_LAUNCH_PROMISE =
+  "When Sorrel launches, your account and everything in it stay exactly as they are. Choose a plan within 30 days to keep using it. If you don't, we'll keep your data for 12 months so it's here if you come back.";
+
+// --- Referrals at signup (section 3.2) --------------------------------------
+
+/** What the referred friend sees beside the code field at signup. */
+export const REFERRAL_SIGNUP_HINT =
+  "Your friend's code gives you free months after your third paid month: 2 if you're their first friend, 1 if you're their second.";
+
+/**
+ * A friend's code as typed: spaces out, upper case, at most 40 characters;
+ * empty is none. The same rule as normalise_invite_code() (migration 90) and
+ * lib/betaApplication.ts.
+ */
+export function normaliseReferralCode(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const code = value.replace(/\s+/g, "").toUpperCase().slice(0, 40);
+  return code === "" ? null : code;
 }

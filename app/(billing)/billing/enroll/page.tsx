@@ -8,6 +8,11 @@ import {
   cancelLine,
   chooseStart,
   consentWording,
+  foundingCancelLine,
+  foundingClosedLine,
+  foundingConsentWording,
+  foundingOfferOpen,
+  foundingPayLines,
   isLiveSubscription,
   parseStart,
   payLines,
@@ -17,10 +22,11 @@ import {
   type Start,
 } from "@/lib/billing";
 import { getAskedStart } from "@/lib/billingStart";
-import { BillingUnavailableError, previewPlan, trialEligible } from "@/lib/stripe";
+import { BillingUnavailableError, previewFounding, previewPlan, trialEligible } from "@/lib/stripe";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { buttonClass } from "@/components/ui/Button";
 import { EnrollForm, type EnrollOption } from "./EnrollForm";
+import { FoundingEnrollForm, type FoundingOption } from "./FoundingEnrollForm";
 
 export const metadata = { title: "Choose a plan · Sorrel" };
 
@@ -63,6 +69,42 @@ export default async function EnrollPage({
         <Link href="/settings#billing" className={buttonClass("primary", "mt-6")}>
           Go to Billing
         </Link>
+      </>
+    );
+  }
+
+  // A Founding 50 member inside the claim window (section 3.1): the
+  // founding schedule, nothing else to choose but the plan. The offer is
+  // THE SQL rule's answer (billing_founding_offer); the action and the
+  // webhook check it again.
+  if (foundingOfferOpen(status)) {
+    let founding: FoundingOption[];
+    try {
+      const previews = await Promise.all(PLANS.map((plan: Plan) => previewFounding(plan, status.stripeCustomerId)));
+      founding = previews.map((p) => ({
+        plan: p.plan,
+        regularCents: p.regularCents,
+        lines: foundingPayLines(p, timeZone),
+        cancelLine: foundingCancelLine(p, timeZone),
+        wording: foundingConsentWording(p, timeZone),
+      }));
+    } catch (error) {
+      console.error("[billing] founding preview failed:", (error as Error).message);
+      return (
+        <ErrorMessage
+          severity="critical"
+          message={
+            error instanceof BillingUnavailableError
+              ? "Plans aren't available just now. Try again later."
+              : "We couldn't reach our payment provider just now. Refresh the page to try again."
+          }
+        />
+      );
+    }
+    return (
+      <>
+        <h1 className="text-2xl font-semibold text-ink">Claim your Founding 50 subscription</h1>
+        <FoundingEnrollForm options={founding} />
       </>
     );
   }
@@ -117,6 +159,9 @@ export default async function EnrollPage({
   return (
     <>
       <h1 className="text-2xl font-semibold text-ink">{heading}</h1>
+      {foundingClosedLine(status, timeZone) ? (
+        <p className="mt-3 text-sm text-ink-secondary">{foundingClosedLine(status, timeZone)}</p>
+      ) : null}
       <EnrollForm
         options={options}
         starts={starts}

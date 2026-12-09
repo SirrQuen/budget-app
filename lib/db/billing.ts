@@ -3,7 +3,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/database.types";
 import { describeReadError, describeWriteError } from "@/lib/db/errors";
-import type { BillingState, BillingStatus, Plan } from "@/lib/billing";
+import type { BillingState, BillingStatus, FoundingOffer, Plan } from "@/lib/billing";
 
 export type DbResult<T> = { data: T; error: null } | { data: null; error: string };
 
@@ -11,6 +11,16 @@ const STATES: readonly BillingState[] = ["beta", "subscribed", "launch_window", 
 
 function asState(s: string | null | undefined): BillingState {
   return STATES.includes(s as BillingState) ? (s as BillingState) : "none";
+}
+
+const OFFERS: readonly FoundingOffer[] = ["eligible", "not_live", "not_member", "claimed", "window_closed", "subscribed"];
+
+function asOffer(s: string | null | undefined): FoundingOffer {
+  return OFFERS.includes(s as FoundingOffer) ? (s as FoundingOffer) : "not_member";
+}
+
+function asCount(n: unknown): number | null {
+  return typeof n === "number" ? n : n === null || n === undefined ? null : Number(n);
 }
 
 function asPlan(s: string | null | undefined): Plan | null {
@@ -60,6 +70,19 @@ export const getBillingStatus = cache(async (): Promise<DbResult<BillingStatus>>
       stripeCustomerId: str("stripe_customer_id"),
       endedAt: str("ended_at"),
       deletionOn: str("deletion_on"),
+      foundingOffer: asOffer(str("founding_offer")),
+      foundingOfferEndsAt: str("founding_offer_ends_at"),
+      founding: row.founding === true,
+      foundingScheduled: row.founding_scheduled === true,
+      forfeitedAt: str("forfeited_at"),
+      discountPaymentsTotal: asCount(row.discount_payments_total),
+      discountPaymentsRemaining: asCount(row.discount_payments_remaining),
+      discountEndsAt: str("discount_ends_at"),
+      discountLastPaymentAt: str("discount_last_payment_at"),
+      nextPaymentAt: str("next_payment_at"),
+      nextPaymentAmount: asAmount(row.next_payment_amount as number | string | null),
+      referralMonthsEarned: asCount(row.referral_months_earned) ?? 0,
+      referralMonthsPending: asCount(row.referral_months_pending) ?? 0,
     },
     error: null,
   };
@@ -88,4 +111,20 @@ export async function recordCheckoutConsent(input: {
     return { data: null, error: describeWriteError(error, "billing") };
   }
   return { data: null, error: null };
+}
+
+/**
+ * Whether billing is live on this project (billing_live(), migration 90).
+ * Readable signed out: the signup form asks for a friend's invite code only
+ * once it is. False when it can't be read -- the field is optional, and
+ * no code is ever recorded before launch anyway.
+ */
+export async function getBillingLive(): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("billing_live");
+  if (error) {
+    console.error("[billing] billing_live failed:", error.message);
+    return false;
+  }
+  return data === true;
 }

@@ -217,13 +217,34 @@ before-deploy) for the next What's new card. Raised 2026-11-17.
     "Last updated: December 6, 2026" with the `sorrel_billing_start`
     line. No tester note: production is in beta (live_at null), so
     nothing a tester sees moved.
+    **Build B** (section 3, the Founding 50 and referrals; ruled
+    2026-12-07, Payments.md section 13) committed on `billing-build-b`
+    2026-12-07, migration 90, not pushed anywhere. Stripe side verified
+    on test clocks 2026-12-07 (founding monthly from January 31, annual,
+    a reward mid-discount, a plain reward, cancel and undo, cancel to
+    the end, cancel in the free months); npm test 1134 pass, tsc and
+    lint clean. 90 pushed to sorrel-dev by Matt 2026-12-08:
+    billing-build-b-test.sql 94 rows, 0 false, ALL PASS;
+    billing-test.sql 76 rows, 0 false, ALL PASS; rls-isolation-test.sql
+    996 rows, 0 false, ALL PASS; existing-users-safe-test.sql 21 rows, 0
+    false, ALL PASS; types:dev regenerated (`1a3c104`, two small
+    corrections to the hand-written types); the Go-Live comparison (after
+    90, window closed, resubscribed) passed (Payments.md 13). The founding
+    enrollment through Checkout and the webhook passed 2026-12-08. Before live_at on
+    production (not before deploy; ruled 2026-12-08, the wording is gated
+    on go-live): the tester note
+    (docs/tester-notes/2026-12-07-billing-build-b.md), with the launch
+    notice. Before
+    live_at on production: launch blocker 9 (`/beta/terms`, portal
+    pause off).
 
 ## Launch blockers still open
 
 See docs/phase-7-findings.md, "Launch blockers". As of 2026-11-10, 3
 (WCAG; its repo-state notes say fixed, but it isn't struck through), 5
 (custom SMTP) and 8 (verify the error-handling pass in a production build)
-aren't struck through.
+aren't struck through. Added 2026-12-07: 9 (billing go-live:
+`/beta/terms`, the portal's pause turned off).
 
 ## For the next tester note
 

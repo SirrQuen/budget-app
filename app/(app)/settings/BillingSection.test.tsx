@@ -56,6 +56,19 @@ const ACTIVE: BillingStatus = {
   stripeCustomerId: "cus_1",
   endedAt: null,
   deletionOn: null,
+  foundingOffer: "not_member",
+  foundingOfferEndsAt: null,
+  founding: false,
+  foundingScheduled: false,
+  forfeitedAt: null,
+  discountPaymentsTotal: null,
+  discountPaymentsRemaining: null,
+  discountEndsAt: null,
+  discountLastPaymentAt: null,
+  nextPaymentAt: null,
+  nextPaymentAmount: null,
+  referralMonthsEarned: 0,
+  referralMonthsPending: 0,
 };
 
 // #23 (ruled 2026-12-06): seen on sorrel-dev, past_due showed "Next
@@ -90,4 +103,59 @@ test("when nothing failed: the next payment, Manage billing, no retry line", () 
   assert.match(t, /Next payment \$6\.99 on January 19, 2027/);
   assert.match(t, /Manage billing/);
   assert.doesNotMatch(t, /try again/);
+});
+
+// Before launch nothing shows (ruled 2026-12-08): the pre-launch promise
+// and its 12-month line wait for the launch email, gated with the terms.
+test("in the beta: no billing section at all", () => {
+  const html = renderToStaticMarkup(
+    <BillingSection
+      status={{ ...ACTIVE, state: "beta", liveAt: null, plan: null, status: null, stripeCustomerId: null }}
+      timeZone="America/New_York"
+    />,
+  );
+  assert.equal(html, "");
+  const t = text(html);
+  assert.doesNotMatch(t, /12 months/);
+  assert.doesNotMatch(t, /Manage billing|Next payment|Plan monthly/);
+  assert.doesNotMatch(renderToStaticMarkup(<BillingSection status={{ ...ACTIVE, state: "beta" }} timeZone={null} />), /<a |<button/);
+});
+
+const FOUNDING: BillingStatus = {
+  ...ACTIVE,
+  founding: true,
+  foundingScheduled: true,
+  discountPaymentsTotal: 6,
+  discountPaymentsRemaining: 4,
+  discountEndsAt: "2027-09-07T15:00:00Z",
+  nextPaymentAt: "2027-07-07T15:00:00Z",
+  nextPaymentAmount: "3.49",
+  referralMonthsEarned: 2,
+};
+
+test("a founding member: founding payments left, referral months, the next payment past free months, Cancel", () => {
+  const t = text(renderToStaticMarkup(<BillingSection status={FOUNDING} timeZone="America/New_York" />));
+  assert.match(t, /Next payment \$3\.49 on July 7, 2027/);
+  assert.match(t, /4 of 6 payments left at the founding price, then the regular price from September 7, 2027/);
+  assert.match(t, /Referral months 2 months earned/);
+  assert.match(t, /Manage billing/);
+  assert.match(t, /Cancel subscription/);
+});
+
+test("a founding member who cancelled: Undo, never a second Cancel", () => {
+  const t = text(
+    renderToStaticMarkup(
+      <BillingSection
+        status={{ ...FOUNDING, cancelScheduled: true, cancelAt: "2027-05-07T15:00:00Z" }}
+        timeZone="America/New_York"
+      />,
+    ),
+  );
+  assert.match(t, /Undo cancel/);
+  assert.doesNotMatch(t, /Cancel subscription/);
+});
+
+test("not founding: the portal cancels, so no Sorrel cancel button", () => {
+  const t = text(renderToStaticMarkup(<BillingSection status={ACTIVE} timeZone="America/New_York" />));
+  assert.doesNotMatch(t, /Cancel subscription|Undo cancel|Founding 50|Referral months/);
 });

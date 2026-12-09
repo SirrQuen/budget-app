@@ -325,6 +325,45 @@ export type Database = {
           },
         ]
       }
+      billing_invoices: {
+        Row: {
+          amount_paid: number
+          created_at: string
+          discounted: boolean
+          paid_at: string
+          stripe_invoice_id: string
+          stripe_subscription_id: string
+          userid: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount_paid: number
+          created_at?: string
+          discounted: boolean
+          paid_at: string
+          stripe_invoice_id: string
+          stripe_subscription_id: string
+          userid: string
+        }
+        Update: {
+          amount_paid?: number
+          created_at?: string
+          discounted?: boolean
+          paid_at?: string
+          stripe_invoice_id?: string
+          stripe_subscription_id?: string
+          userid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "billing_invoices_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       billing_launch: {
         Row: {
           id: boolean
@@ -480,6 +519,48 @@ export type Database = {
             foreignKeyName: "category_groups_userid_fkey"
             columns: ["userid"]
             isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      founding_claims: {
+        Row: {
+          checkout_session_id: string
+          claimed_at: string
+          discount_payments: number
+          forfeited_at: string | null
+          plan: string
+          stripe_schedule_id: string | null
+          stripe_subscription_id: string | null
+          userid: string
+        }
+        ComputedFields: never
+        Insert: {
+          checkout_session_id: string
+          claimed_at?: string
+          discount_payments: number
+          forfeited_at?: string | null
+          plan: string
+          stripe_schedule_id?: string | null
+          stripe_subscription_id?: string | null
+          userid: string
+        }
+        Update: {
+          checkout_session_id?: string
+          claimed_at?: string
+          discount_payments?: number
+          forfeited_at?: string | null
+          plan?: string
+          stripe_schedule_id?: string | null
+          stripe_subscription_id?: string | null
+          userid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "founding_claims_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: true
             referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
@@ -1179,6 +1260,116 @@ export type Database = {
           },
         ]
       }
+      referral_rewards: {
+        Row: {
+          applied_at: string | null
+          created_at: string
+          id: number
+          months: number
+          next_payment_at: string | null
+          reason: string | null
+          referral_id: string
+          role: string
+          status: string
+          userid: string
+        }
+        ComputedFields: never
+        Insert: {
+          applied_at?: string | null
+          created_at?: string
+          id?: never
+          months: number
+          next_payment_at?: string | null
+          reason?: string | null
+          referral_id: string
+          role: string
+          status?: string
+          userid: string
+        }
+        Update: {
+          applied_at?: string | null
+          created_at?: string
+          id?: never
+          months?: number
+          next_payment_at?: string | null
+          reason?: string | null
+          referral_id?: string
+          role?: string
+          status?: string
+          userid?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "referral_rewards_referral_id_fkey"
+            columns: ["referral_id"]
+            isOneToOne: false
+            referencedRelation: "referrals"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referral_rewards_userid_fkey"
+            columns: ["userid"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      referrals: {
+        Row: {
+          code: string
+          created_at: string
+          decided_at: string | null
+          id: string
+          rank: number | null
+          reason: string | null
+          referred_userid: string | null
+          referrer_userid: string
+          reward_months: number | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          decided_at?: string | null
+          id?: string
+          rank?: number | null
+          reason?: string | null
+          referred_userid?: string | null
+          referrer_userid: string
+          reward_months?: number | null
+          status?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          decided_at?: string | null
+          id?: string
+          rank?: number | null
+          reason?: string | null
+          referred_userid?: string | null
+          referrer_userid?: string
+          reward_months?: number | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "referrals_referred_userid_fkey"
+            columns: ["referred_userid"]
+            isOneToOne: true
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "referrals_referrer_userid_fkey"
+            columns: ["referrer_userid"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       same_bill_answers: {
         Row: {
           advanced_to_run_date: string | null
@@ -1430,6 +1621,8 @@ export type Database = {
           canceled_at: string | null
           created_at: string
           current_period_end: string | null
+          discount_ends_at: string | null
+          discount_last_payment_at: string | null
           discount_payments_remaining: number | null
           ended_at: string | null
           forfeited_at: string | null
@@ -1437,10 +1630,13 @@ export type Database = {
           last_event_created: string
           missed_payment_amount: number | null
           missed_payment_due: string | null
+          next_payment_amount: number | null
+          next_payment_at: string | null
           payment_failed_at: string | null
           plan: string
           status: string
           stripe_customer_id: string
+          stripe_schedule_id: string | null
           stripe_subscription_id: string
           trial_end: string | null
           updated_at: string
@@ -1454,6 +1650,8 @@ export type Database = {
           canceled_at?: string | null
           created_at?: string
           current_period_end?: string | null
+          discount_ends_at?: string | null
+          discount_last_payment_at?: string | null
           discount_payments_remaining?: number | null
           ended_at?: string | null
           forfeited_at?: string | null
@@ -1461,10 +1659,13 @@ export type Database = {
           last_event_created: string
           missed_payment_amount?: number | null
           missed_payment_due?: string | null
+          next_payment_amount?: number | null
+          next_payment_at?: string | null
           payment_failed_at?: string | null
           plan: string
           status: string
           stripe_customer_id: string
+          stripe_schedule_id?: string | null
           stripe_subscription_id: string
           trial_end?: string | null
           updated_at?: string
@@ -1477,6 +1678,8 @@ export type Database = {
           canceled_at?: string | null
           created_at?: string
           current_period_end?: string | null
+          discount_ends_at?: string | null
+          discount_last_payment_at?: string | null
           discount_payments_remaining?: number | null
           ended_at?: string | null
           forfeited_at?: string | null
@@ -1484,10 +1687,13 @@ export type Database = {
           last_event_created?: string
           missed_payment_amount?: number | null
           missed_payment_due?: string | null
+          next_payment_amount?: number | null
+          next_payment_at?: string | null
           payment_failed_at?: string | null
           plan?: string
           status?: string
           stripe_customer_id?: string
+          stripe_schedule_id?: string | null
           stripe_subscription_id?: string
           trial_end?: string | null
           updated_at?: string
@@ -2604,6 +2810,10 @@ export type Database = {
         Args: { p_now: string; p_userid: string }
         Returns: string
       }
+      billing_discount_remaining: {
+        Args: { p_subscription_id: string }
+        Returns: number
+      }
       billing_dispute_alert: {
         Args: { p_amount: number; p_dispute_id: string }
         Returns: string
@@ -2645,6 +2855,32 @@ export type Database = {
         Args: { p_id: string; p_outcome: string }
         Returns: undefined
       }
+      billing_founding_abandon: {
+        Args: { p_session_id: string; p_userid: string }
+        Returns: string
+      }
+      billing_founding_begin: {
+        Args: {
+          p_at: string
+          p_plan: string
+          p_session_id: string
+          p_userid: string
+        }
+        Returns: string
+      }
+      billing_founding_claimed: {
+        Args: {
+          p_schedule_id: string
+          p_session_id: string
+          p_subscription_id: string
+          p_userid: string
+        }
+        Returns: string
+      }
+      billing_founding_offer: {
+        Args: { p_now: string; p_userid: string }
+        Returns: string
+      }
       billing_invoice_event: {
         Args: {
           p_amount_due: number
@@ -2655,12 +2891,40 @@ export type Database = {
         }
         Returns: string
       }
+      billing_invoice_paid: {
+        Args: {
+          p_amount_paid: number
+          p_discounted: boolean
+          p_invoice_id: string
+          p_paid_at: string
+          p_subscription_id: string
+        }
+        Returns: Json
+      }
       billing_launch_window_days: {
         Args: Record<PropertyKey, never>
         Returns: number
       }
       billing_link_customer: {
         Args: { p_customer_id: string; p_userid: string }
+        Returns: string
+      }
+      billing_live: { Args: Record<PropertyKey, never>; Returns: boolean }
+      billing_pending_rewards: {
+        Args: { p_referral_id: string }
+        Returns: Json
+      }
+      billing_referral_active: { Args: { p_userid: string }; Returns: boolean }
+      billing_reward_applied: {
+        Args: {
+          p_next_payment_at: string
+          p_reward_id: number
+          p_subscription_id: string
+        }
+        Returns: string
+      }
+      billing_reward_dropped: {
+        Args: { p_reason: string; p_reward_id: number }
         Returns: string
       }
       billing_status: {
@@ -2671,12 +2935,25 @@ export type Database = {
           cancel_at_period_end: boolean
           current_period_end: string
           deletion_on: string
+          discount_ends_at: string
+          discount_last_payment_at: string
+          discount_payments_remaining: number
+          discount_payments_total: number
           ended_at: string
+          forfeited_at: string
+          founding: boolean
+          founding_offer: string
+          founding_offer_ends_at: string
+          founding_scheduled: boolean
           live_at: string
           missed_payment_amount: number
           missed_payment_due: string
+          next_payment_amount: number
+          next_payment_at: string
           payment_failed: boolean
           plan: string
+          referral_months_earned: number
+          referral_months_pending: number
           state: string
           status: string
           stripe_customer_id: string
@@ -2684,6 +2961,17 @@ export type Database = {
           trial_end: string
           window_ends_at: string
         }[]
+      }
+      billing_subscription_details: {
+        Args: {
+          p_discount_ends_at: string
+          p_discount_last_at: string
+          p_next_payment_amount: number
+          p_next_payment_at: string
+          p_schedule_id: string
+          p_subscription_id: string
+        }
+        Returns: string
       }
       billing_sync_subscription: {
         Args: {
@@ -2966,6 +3254,7 @@ export type Database = {
         }[]
       }
       new_invite_code: { Args: Record<PropertyKey, never>; Returns: string }
+      normalise_invite_code: { Args: { p_code: string }; Returns: string }
       record_checkout_consent: {
         Args: {
           p_checkout_session_id: string

@@ -87,3 +87,23 @@ test("env var unset or blank: every signup rejected, loudly", async (t) => {
   }
   assert.ok(error.mock.calls.some((c) => String(c.arguments[0]).includes("SORREL_INVITE_CODE")));
 });
+
+// A friend's invite code (Payments.md 3.2): passed to the database as
+// typed (normalised), only when given, and never judged here.
+test("a friend's code goes into signUp's data, normalised; none when the field is blank", async (t) => {
+  withCode(t, CODE);
+  const { connect, signUp } = fakeConnection(t);
+  const withFriend = form(CODE);
+  withFriend.set("referralCode", " roselle-ab12 ");
+  await createAccount(withFriend, connect);
+  const blank = form(CODE);
+  blank.set("referralCode", "   ");
+  await createAccount(blank, connect);
+  await createAccount(form(CODE), connect);
+  const data = signUp.mock.calls.map(
+    (c) => ((c.arguments as unknown[])[0] as { options: { data: Record<string, unknown> } }).options.data,
+  );
+  assert.equal(data[0].referral_code, "ROSELLE-AB12");
+  assert.equal("referral_code" in data[1], false);
+  assert.equal("referral_code" in data[2], false);
+});

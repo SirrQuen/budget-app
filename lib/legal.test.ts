@@ -82,3 +82,17 @@ test("rejects a document without its last-updated line", () => {
 test("rejects a file that isn't exactly two documents", () => {
   assert.throws(() => parseLegalMarkdown("# Privacy Policy\n\n**Last updated: May 1, 2026**\n"), /expected 2 documents/);
 });
+
+// Billing's wording is gated on go-live (ruled 2026-12-08): the master
+// copy carries it, the before-billing copy -- what's in force until
+// billing_launch.live_at -- doesn't.
+test("the launch promise is in the master terms only, not the terms in force before billing", async () => {
+  const { PRE_LAUNCH_PROMISE } = await import("./billing");
+  const BEFORE = readFileSync(join(process.cwd(), "docs/legal/privacy-and-terms-before-billing.md"), "utf8");
+  const text = (doc: ReturnType<typeof parseLegalMarkdown>["terms"]) => serialiseLegalDocument(doc).replace(/\*\*/g, "");
+  const master = parseLegalMarkdown(SOURCE);
+  const before = parseLegalMarkdown(BEFORE);
+  assert.ok(text(master.terms).includes(PRE_LAUNCH_PROMISE), "master terms carry the promise word for word");
+  assert.ok(!text(before.terms).includes("12 months"), "the terms before billing say nothing of 12 months");
+  assert.ok(!text(before.privacy).includes("Stripe"), "the policy before billing names no billing processor");
+});

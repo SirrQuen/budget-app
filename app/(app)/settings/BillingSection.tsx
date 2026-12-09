@@ -5,9 +5,13 @@ import {
   billingLine,
   formatDollarsString,
   formatInstantDate,
+  foundingPaymentsLine,
+  nextPayment,
   perPeriod,
+  referralMonthsLine,
   type BillingStatus,
 } from "@/lib/billing";
+import { FoundingCancelButton } from "./FoundingCancelButton";
 import { ManageBillingButton } from "./ManageBillingButton";
 
 const STATUS_LABEL: Record<string, string> = {
@@ -17,16 +21,23 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 // Settings → Billing (docs/Payments.md section 4): the plan, the next
-// payment, and "Manage billing" for Stripe's portal. Founding discount
-// payments and referral months arrive with Build B. Hidden while billing
-// isn't live. Neutral ink throughout: a failed payment is a line with an
-// action, never red (section 8).
+// payment (past any free months, Stripe's figure), the founding payments
+// left, referral months, and "Manage billing" for Stripe's portal. A
+// founding schedule still running cancels and undoes here instead of in
+// the portal (ruled 2026-12-07). Hidden before launch. Neutral ink
+// throughout: a failed payment is a line with an action, never red
+// (section 8).
 export function BillingSection({ status, timeZone }: { status: BillingStatus | null; timeZone: string | null }) {
+  // Hidden in the beta. The pre-launch promise (PRE_LAUNCH_PROMISE) is
+  // gated with the terms on go-live (ruled 2026-12-08): its 12-month line
+  // reaches testers first in the launch email, never in the app before it.
   if (!status || status.state === "beta") return null;
 
   const line = billingLine(status, timeZone);
   const subscribed = status.state === "subscribed" && status.plan !== null;
-  const nextAt = status.status === "trialing" ? status.trialEnd : status.currentPeriodEnd;
+  const next = nextPayment(status);
+  const foundingLine = foundingPaymentsLine(status, timeZone);
+  const referralLine = referralMonthsLine(status);
   // While a payment is being retried, the missed payment is what's due:
   // the next period's payment isn't shown (ruled 2026-12-06).
   const failed = line?.kind === "payment_failed" ? line : null;
@@ -50,13 +61,25 @@ export function BillingSection({ status, timeZone }: { status: BillingStatus | n
           </dd>
           <dt className="text-ink-secondary">Status</dt>
           <dd className="text-ink">{STATUS_LABEL[status.status ?? ""] ?? "Active"}</dd>
-          {nextAt && !status.cancelScheduled && !failed ? (
+          {next && !status.cancelScheduled && !failed ? (
             <>
               <dt className="text-ink-secondary">Next payment</dt>
               <dd className="text-ink">
-                {status.amount ? `${formatDollarsString(status.amount)} on ` : ""}
-                {formatInstantDate(nextAt, timeZone)}
+                {next.amount ? `${formatDollarsString(next.amount)} on ` : ""}
+                {formatInstantDate(next.at, timeZone)}
               </dd>
+            </>
+          ) : null}
+          {foundingLine ? (
+            <>
+              <dt className="text-ink-secondary">Founding 50</dt>
+              <dd className="text-ink">{foundingLine}</dd>
+            </>
+          ) : null}
+          {referralLine || status.founding ? (
+            <>
+              <dt className="text-ink-secondary">Referral months</dt>
+              <dd className="text-ink">{referralLine ?? "None yet"}</dd>
             </>
           ) : null}
         </dl>
@@ -70,6 +93,7 @@ export function BillingSection({ status, timeZone }: { status: BillingStatus | n
         {status.stripeCustomerId ? (
           <ManageBillingButton label={failed ? "Update card" : "Manage billing"} />
         ) : null}
+        {subscribed && status.foundingScheduled ? <FoundingCancelButton cancelling={status.cancelScheduled} /> : null}
         {!subscribed ? (
           <Link href={ENROLL_PATH} className={buttonClass(status.stripeCustomerId ? "secondary" : "primary")}>
             Choose a plan

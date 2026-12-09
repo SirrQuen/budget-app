@@ -68,7 +68,11 @@
 --                 still reads its own rows and reports its time zone
 --                 (report_time_zone(), migration 86); billing_status() and
 --                 record_checkout_consent() as B touch only B's rows.
---                 docs/billing-test.sql covers the behaviour.
+--                 Migration 90's founding_claims, billing_invoices,
+--                 referrals (read by the person referred) and
+--                 referral_rewards: authenticated SELECT only, in
+--                 sections 1, 3 and 2r. docs/billing-test.sql and
+--                 docs/billing-build-b-test.sql cover the behaviour.
 --   2q Founding 50 (migration 84): founding_places is operator-only;
 --                 profiles.invite_code isn't user-updatable; the five
 --                 functions' definer settings; submit_beta_survey() and
@@ -344,7 +348,18 @@ begin
     values (uid, 'enrolled', 'sub_rls' || u, '{}'::jsonb);
     insert into public.billing_consents (userid, checkout_session_id, plan, wording_version, wording, shown)
     values (uid, 'cs_test_rls' || u, 'monthly', 'rls', 'I agree', '{}'::jsonb);
+    -- Migration 90: a founding claim and a paid invoice each.
+    insert into public.founding_claims (userid, plan, checkout_session_id, stripe_subscription_id, discount_payments)
+    values (uid, 'monthly', 'cs_test_rlsfc' || u, 'sub_rls' || u, 6);
+    insert into public.billing_invoices (stripe_invoice_id, stripe_subscription_id, userid, amount_paid, discounted, paid_at)
+    values ('in_rls' || u, 'sub_rls' || u, uid, 6.99, true, now());
   end loop;
+  -- Each referred by the other, with a reward each (migration 90).
+  insert into public.referrals (referred_userid, referrer_userid, code)
+  values (pg_temp.fx('A'), pg_temp.fx('B'), 'RLS-B'), (pg_temp.fx('B'), pg_temp.fx('A'), 'RLS-A');
+  insert into public.referral_rewards (referral_id, userid, role, months)
+  select r.id, r.referred_userid, 'referred', 2 from public.referrals r
+   where r.referred_userid in (pg_temp.fx('A'), pg_temp.fx('B'));
 end
 $$;
 
@@ -410,6 +425,11 @@ begin
       ('1 reads', 'billing_customers',      format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'billing_emails',         format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'billing_consents',       format('userid = %L', a),                            format('userid <> %L', b)),
+      -- Migration 90. A referral is read by the person referred.
+      ('1 reads', 'founding_claims',        format('userid = %L', a),                            format('userid <> %L', b)),
+      ('1 reads', 'billing_invoices',       format('userid = %L', a),                            format('userid <> %L', b)),
+      ('1 reads', 'referrals',              format('referred_userid = %L', a),                   format('referred_userid <> %L', b)),
+      ('1 reads', 'referral_rewards',       format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'transactions',           format('userid = %L', a),                            format('userid <> %L', b)),
       ('1 reads', 'transfer_conversions',   format('userid = %L', a),                            format('userid <> %L', b)),
       -- Migration 84.
@@ -495,6 +515,11 @@ begin
       ('billing_customers',      'userid', a,                    b,                        'userid', 'created_at = now()'),
       ('billing_emails',         'userid', a,                    b,                        'userid', 'last_status = ''rls'''),
       ('billing_consents',       'userid', a,                    b,                        'userid', 'wording = ''rls'''),
+      -- Migration 90: no write grant at all.
+      ('founding_claims',        'userid', a,                    b,                        'userid', 'discount_payments = 6'),
+      ('billing_invoices',       'userid', a,                    b,                        'userid', 'amount_paid = 0'),
+      ('referrals',              'referred_userid', a,           b,                        'referred_userid', 'code = ''rls'''),
+      ('referral_rewards',       'userid', a,                    b,                        'userid', 'months = 1'),
       ('transactions',           'id', pg_temp.fx('A_txn'),      pg_temp.fx('B_txn'),      'userid', 'description = ''rls-b-was-here'''),
       ('transfer_conversions',   'id', pg_temp.fx('A_xconv'),    pg_temp.fx('B_xconv'),    'userid', 'transfer_group_id = gen_random_uuid()'),
       -- Migration 84: no write grant at all; one row per user, keyed by userid.
@@ -560,6 +585,10 @@ begin
       ('billing_customers',      format('insert into public.billing_customers (userid, stripe_customer_id) values (%L, ''cus_rlsx'')', a)),
       ('billing_emails',         format('insert into public.billing_emails (userid, kind, ref) values (%L, ''enrolled'', ''rlsx'')', a)),
       ('billing_consents',       format('insert into public.billing_consents (userid, checkout_session_id, plan, wording_version, wording, shown) values (%L, ''cs_test_rlsx'', ''monthly'', ''v'', ''w'', ''{}'')', a)),
+      ('founding_claims',        format('insert into public.founding_claims (userid, plan, checkout_session_id, discount_payments) values (%L, ''monthly'', ''cs_test_rlsy'', 6)', a)),
+      ('billing_invoices',       format('insert into public.billing_invoices (stripe_invoice_id, stripe_subscription_id, userid, amount_paid, discounted, paid_at) values (''in_rlsy'', ''sub_rlsA'', %L, 1, false, now())', a)),
+      ('referrals',              format('insert into public.referrals (referred_userid, referrer_userid, code) values (%L, %L, ''Y'')', a, b)),
+      ('referral_rewards',       format('insert into public.referral_rewards (referral_id, userid, role, months) values (gen_random_uuid(), %L, ''referred'', 1)', a)),
       ('transactions',           format('insert into public.transactions (userid, accountid, categoryid, description, amount, transaction_type, transaction_date) values (%L, %L, %L, ''rls'', 1, ''Expense'', current_date)', a, pg_temp.fx('B_acct'), pg_temp.fx('B_groceries'))),
       ('transfer_conversions',   format('insert into public.transfer_conversions (userid, transfer_group_id, source_transactionid, source_prior_categoryid, created_transactionid) values (%L, gen_random_uuid(), %L, %L, %L)', a, pg_temp.fx('B_txn'), pg_temp.fx('B_groceries'), pg_temp.fx('B_txn'))),
       ('user_activity_days',     format('insert into public.user_activity_days (userid, day) values (%L, current_date - 3)', a)),
@@ -1922,12 +1951,14 @@ begin
   -- Only authenticated SELECT on the four user tables; nothing else, for
   -- anyone -- service_role included.
   foreach v_rel in array array['billing_launch', 'stripe_events', 'billing_customers', 'subscriptions',
-                               'billing_emails', 'billing_consents'] loop
+                               'billing_emails', 'billing_consents',
+                               'founding_claims', 'billing_invoices', 'referrals', 'referral_rewards'] loop
     foreach v_role in array array['anon', 'authenticated', 'service_role'] loop
       foreach v_priv in array array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] loop
         v_has := has_table_privilege(v_role, 'public.' || v_rel, v_priv);
         v_want := v_role = 'authenticated' and v_priv = 'SELECT'
-                  and v_rel in ('billing_customers', 'subscriptions', 'billing_emails', 'billing_consents');
+                  and v_rel in ('billing_customers', 'subscriptions', 'billing_emails', 'billing_consents',
+                                'founding_claims', 'billing_invoices', 'referrals', 'referral_rewards');
         perform pg_temp.rec('2r billing', v_rel, v_role || ' ' || v_priv || ' granted',
           v_want::text, v_has::text, v_has = v_want);
       end loop;

@@ -654,7 +654,10 @@ check anything taken from it against the migrations. The contract:
   `v_goal_progress`), never balance columns.
 - Signup passes `first_name` (required) and, when given, `last_name` and
   `preferred_name` via `auth.signUp()`'s `options.data`. Signup collects
-  nothing else -- no username, phone, or other personal data. Rules live in
+  nothing else -- no username, phone, or other personal data -- except,
+  once billing is live (`billing_live()`), an optional friend's invite
+  code (`referral_code`), which `handle_new_user()` keeps only when it is
+  a Founding 50 member's (migration 90). Rules live in
   `lib/signupValidation.ts`, shared by the form and the server action.
 - On signup, the `on_auth_user_created` trigger calls `handle_new_user()`
   (`AFTER INSERT ON auth.users`), which creates the `profiles` row, the
@@ -693,6 +696,21 @@ check anything taken from it against the migrations. The contract:
     code (ruling 1). That role can only EXECUTE the SECURITY DEFINER
     `billing_*` functions; it holds no privilege on any table. Never use
     the key anywhere else, and never grant it a table.
+  - **The Founding 50 and referrals (migration 90, Payments.md 3 and
+    13).** The founding offer is ONE rule, `billing_founding_offer()`;
+    a claim (`founding_claims`) is once per user, ever, so a forfeited
+    founding price never comes back. The browser never chooses a
+    coupon: the webhook checks the offer again and creates the 3-phase
+    schedule after a setup-mode Checkout. A founding member's schedule
+    is cancelled and undone by Sorrel (`cancelFoundingSchedule()` /
+    `undoFoundingCancel()`, Settings → Billing), never the portal,
+    whose cancel releases the schedule; their portal has cancel off.
+    Paid invoices are recorded once (`billing_invoices`); a referral is
+    decided on the referred friend's third paid invoice in
+    `billing_invoice_paid()`, and its free months are added in Stripe
+    by `applyFreeMonths()` (a free phase on a schedule, `trial_end` on a
+    plain subscription) and recorded once. Never grant months anywhere
+    else.
   - **Deletion is one path:** `delete_user_data(uid)`, called by
     `delete_own_account()` and the 12-month lapsed-data job alike. Before
     it, `deleteAccountAction` cancels any Stripe subscription immediately

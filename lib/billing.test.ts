@@ -198,6 +198,19 @@ const BASE: BillingStatus = {
   stripeCustomerId: "cus_1",
   endedAt: null,
   deletionOn: null,
+  foundingOffer: "not_member",
+  foundingOfferEndsAt: null,
+  founding: false,
+  foundingScheduled: false,
+  forfeitedAt: null,
+  discountPaymentsTotal: null,
+  discountPaymentsRemaining: null,
+  discountEndsAt: null,
+  discountLastPaymentAt: null,
+  nextPaymentAt: null,
+  nextPaymentAmount: null,
+  referralMonthsEarned: 0,
+  referralMonthsPending: 0,
 };
 
 test("the calm line: a failed card first, then a scheduled end, then the launch window", () => {
@@ -266,4 +279,176 @@ test("deleting with a subscription running explains the choice (section 7)", () 
   );
   assert.equal(deletionWithSubscriptionText({ ...BASE, status: "canceled" }, "UTC"), null);
   assert.equal(deletionWithSubscriptionText(null, "UTC"), null);
+});
+
+// --- Build B: the Founding 50 and referrals (migration 90) -----------------
+
+import * as B from "@/lib/billing";
+
+const m90 = readFileSync(
+  join(MIGRATIONS, readdirSync(MIGRATIONS).find((f) => f.includes("_90_founding_and_referrals"))!),
+  "utf8",
+);
+const at = (iso: string) => Date.parse(iso) / 1000;
+const isoOf = (s: number) => new Date(s * 1000).toISOString().replace(".000Z", "Z");
+
+test("founding payments: the same numbers as founding_claims_payments_check", () => {
+  const m = /founding_claims_payments_check check \(discount_payments = case plan when 'monthly' then (\d+) else (\d+) end\)/.exec(m90);
+  assert.ok(m, "constraint not found in migration 90");
+  assert.equal(B.FOUNDING_DISCOUNT_PAYMENTS.monthly, Number(m[1]));
+  assert.equal(B.FOUNDING_DISCOUNT_PAYMENTS.annual, Number(m[2]));
+});
+
+test("referral months: 2 for the first, 1 for the second, none after -- as the referrals check says", () => {
+  assert.match(m90, /reward_months = case rank when 1 then 2 when 2 then 1 else 0 end/);
+  assert.match(B.REFERRAL_SIGNUP_HINT, /2 if you're their first friend, 1 if you're their second/);
+});
+
+test("addMonthsUTC keeps the day and time, clamped to the month's end (the 29th-31st)", () => {
+  assert.equal(isoOf(B.addMonthsUTC(at("2027-01-31T03:00:00Z"), 1)), "2027-02-28T03:00:00Z");
+  assert.equal(isoOf(B.addMonthsUTC(at("2028-01-31T03:00:00Z"), 1)), "2028-02-29T03:00:00Z");
+  assert.equal(isoOf(B.addMonthsUTC(at("2027-01-30T03:00:00Z"), 1)), "2027-02-28T03:00:00Z");
+  assert.equal(isoOf(B.addMonthsUTC(at("2027-03-31T03:00:00Z"), 1)), "2027-04-30T03:00:00Z");
+  assert.equal(isoOf(B.addMonthsUTC(at("2026-12-07T10:20:30Z"), 3)), "2027-03-07T10:20:30Z");
+  assert.equal(isoOf(B.addMonthsUTC(at("2026-12-07T10:20:30Z"), 12)), "2027-12-07T10:20:30Z");
+});
+
+test("monthsBetween: whole months within a day, else null", () => {
+  const s = at("2026-12-07T10:00:00Z");
+  assert.equal(B.monthsBetween(s, B.addMonthsUTC(s, 6)), 6);
+  assert.equal(B.monthsBetween(s, B.addMonthsUTC(s, 6) + 3600), 6);
+  assert.equal(B.monthsBetween(s, s), 0);
+  assert.equal(B.monthsBetween(s, s + 10 * 86_400), null);
+  assert.equal(B.monthsBetween(s, s - 1), null);
+});
+
+test("foundingPhases: 3 free months, 6 at the coupon (monthly) or 1 year (annual), then one regular period", () => {
+  assert.deepEqual(B.foundingPhases("monthly"), [
+    { kind: "free", months: 3, trial: true, discounted: false },
+    { kind: "founding", months: 6, trial: false, discounted: true },
+    { kind: "regular", months: 1, trial: false, discounted: false },
+  ]);
+  assert.deepEqual(
+    B.foundingPhases("annual").map((p) => p.months),
+    [3, 12, 12],
+  );
+});
+
+test("encodePhases / decodePhases round-trip, and refuse anything else", () => {
+  const phases = B.foundingPhases("monthly");
+  assert.deepEqual(B.decodePhases(B.encodePhases(phases)), phases);
+  assert.deepEqual(B.decodePhases(""), []);
+  assert.equal(B.decodePhases(undefined), null);
+  assert.equal(B.decodePhases("free.3.1"), null);
+  assert.equal(B.decodePhases("bogus.3.1.0"), null);
+  assert.equal(B.decodePhases("free.0.1.0"), null);
+  assert.ok(B.encodePhases([...phases, ...phases]).length < 500);
+});
+
+// The current founding phase: 6 months at the coupon, 2 already paid.
+const start = at("2027-03-07T10:00:00Z");
+const founding: B.CurrentPhase = { kind: "founding", months: 6, trial: false, discounted: true, start, end: B.addMonthsUTC(start, 6) };
+const periodEnds = B.addMonthsUTC(start, 2);
+const regular = { kind: "regular" as const, months: 1, trial: false, discounted: false };
+
+test("a reward mid-discount: free months at the period's end, then the 4 founding payments left, unchanged", () => {
+  const plan = B.phasesWithFreeMonths(founding, [regular], periodEnds, 2);
+  assert.equal(plan.currentEnd, periodEnds);
+  assert.deepEqual(
+    plan.after.map((p) => [p.kind, p.months, p.trial, p.discounted]),
+    [
+      ["reward", 2, true, false],
+      ["founding", 4, false, true],
+      ["regular", 1, false, false],
+    ],
+  );
+});
+
+test("a reward during the free months goes after them; on the last period nothing is left over", () => {
+  const free: B.CurrentPhase = { kind: "free", months: 3, trial: true, discounted: false, start, end: B.addMonthsUTC(start, 3) };
+  assert.deepEqual(
+    B.phasesWithFreeMonths(free, [founding, regular], free.end, 1).after.map((p) => p.kind),
+    ["reward", "founding", "regular"],
+  );
+  assert.deepEqual(
+    B.phasesWithFreeMonths(founding, [regular], founding.end, 1).after.map((p) => p.kind),
+    ["reward", "regular"],
+  );
+});
+
+test("cancel keeps what was still to come, so an undo restores it exactly", () => {
+  const plan = B.phasesForCancel(founding, [regular], periodEnds);
+  assert.equal(plan.currentEnd, periodEnds);
+  const restored = B.decodePhases(B.encodePhases(plan.pending));
+  assert.deepEqual(
+    restored?.map((p) => [p.kind, p.months, p.discounted]),
+    [
+      ["founding", 4, true],
+      ["regular", 1, false],
+    ],
+  );
+});
+
+test("the founding enrollment lines, from Stripe's figures", () => {
+  const p = B.foundingPreview("monthly", 349, 699, at("2026-12-07T15:00:00Z"));
+  assert.equal(isoOf(p.firstChargeAt), "2027-03-07T15:00:00Z");
+  assert.equal(isoOf(p.discountEndsAt), "2027-09-07T15:00:00Z");
+  assert.deepEqual(B.foundingPayLines(p, "America/New_York"), [
+    "Today: $0",
+    "3 free months, until March 7, 2027",
+    "Then $3.49 / month for your next 6 payments, until September 2027",
+    "Then $6.99 / month",
+  ]);
+  const a = B.foundingPreview("annual", 3500, 7000, at("2026-12-07T15:00:00Z"));
+  assert.deepEqual(B.foundingPayLines(a, "America/New_York").slice(2), [
+    "Then $35.00 for your first year (charged March 7, 2027)",
+    "Then $70.00 / year",
+  ]);
+  assert.match(B.foundingConsentWording(p, "America/New_York"), /^I agree that Sorrel will charge my card \$3\.49 on March 7, 2027 .*Founding 50 terms and Terms of Service\.$/);
+  for (const line of [...B.foundingPayLines(p, null), B.foundingCancelLine(p, null)]) {
+    assert.doesNotMatch(line, /!/, "no exclamation marks beside a figure");
+  }
+});
+
+test("Settings lines: founding payments left, referral months, the next payment past free months", () => {
+  const s = {
+    founding: true,
+    forfeitedAt: null,
+    plan: "monthly" as const,
+    discountPaymentsTotal: 6,
+    discountPaymentsRemaining: 4,
+    discountEndsAt: "2027-09-07T15:00:00Z",
+  };
+  assert.equal(
+    B.foundingPaymentsLine(s, "America/New_York"),
+    "4 of 6 payments left at the founding price, then the regular price from September 7, 2027",
+  );
+  assert.equal(B.foundingPaymentsLine({ ...s, forfeitedAt: "2027-05-01T00:00:00Z" }, null), null);
+  assert.equal(B.foundingPaymentsLine({ ...s, discountPaymentsRemaining: 0 }, null), "Your founding-price payments are complete");
+  assert.equal(B.referralMonthsLine({ referralMonthsEarned: 0, referralMonthsPending: 0 }), null);
+  assert.equal(B.referralMonthsLine({ referralMonthsEarned: 2, referralMonthsPending: 1 }), "2 months earned · 1 on its way");
+  assert.deepEqual(
+    B.nextPayment({
+      status: "active",
+      trialEnd: null,
+      currentPeriodEnd: "2027-05-07T15:00:00Z",
+      amount: "6.99",
+      nextPaymentAt: "2027-07-07T15:00:00Z",
+      nextPaymentAmount: "3.49",
+    }),
+    { at: "2027-07-07T15:00:00Z", amount: "3.49" },
+  );
+});
+
+test("a friend's code: spaces out, upper case, empty is none", () => {
+  assert.equal(B.normaliseReferralCode(" roselle-ab 12 "), "ROSELLE-AB12");
+  assert.equal(B.normaliseReferralCode("   "), null);
+  assert.equal(B.normaliseReferralCode(undefined), null);
+});
+
+test("the pre-launch promise is Matt's wording, word for word", () => {
+  assert.equal(
+    B.PRE_LAUNCH_PROMISE,
+    "When Sorrel launches, your account and everything in it stay exactly as they are. Choose a plan within 30 days to keep using it. If you don't, we'll keep your data for 12 months so it's here if you come back.",
+  );
 });

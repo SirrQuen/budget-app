@@ -62,6 +62,12 @@ leaves this list only when it is verified done, with the date and how.
    `UnreachableError` digest reaches `app/error.tsx` intact (taken from
    Next's `create-error-handler.js`, not observed). Close this item once
    that's checked with the auth server blocked.
+9. **Billing go-live (before `billing_launch.live_at` is set on
+   production):** `/beta/terms` published, since the founding consent
+   links to it and it doesn't exist; the portal's "Pause plan" turned off
+   in the live portal settings. See "Build B: the founding consent links
+   a page that doesn't exist" and "The Stripe portal can pause, release a
+   schedule and lock someone out" below. Added 2026-12-07.
 
 ### Phase 8 Stage A, mapped to this list
 
@@ -3410,3 +3416,72 @@ clear it, because without custom SMTP Supabase's built-in mailer and
 its fixed hourly cap apply (recorded in docs/supabase-config.md,
 "SMTP"). Setting up Resend SMTP on dev adds no processor: Resend is
 already one.
+
+## Migration 85 reached production without its pre-push checks (2026-12-07)
+
+**Status:** checked 2026-12-08: nothing was lost. Raised 2026-12-07
+during Build B; raised again by Matt 2026-12-08 as urgent.
+
+**Checked 2026-12-08.** Two dumps were checked on Matt's PC with a script
+that ran `pg_restore` to stdout and printed only counts and the
+distinct values of the two columns (no row read into context). Both
+show 0 rows in the old `subscriptions` table, and every profile at the
+column defaults:
+
+- `prod-public-20261110-010014.sql`: 10 profiles, all `Free` / `Active`;
+- `2026-11-28-before-82/prod.dump`, the latest production dump before
+  85 (the entry below first named November 10 as the latest, which was
+  wrong): 12 profiles, all `Free` / `Active`.
+
+Production had 14 accounts when 85 ran. The 2 created after November 28
+can't be checked from a dump. Nothing in the app wrote those columns:
+`getPlan()` only read them, and `handle_new_user()` left them at their
+defaults. Production read-only on 2026-12-08 (Target
+ybdwqyihvbokowocvlgq): 85-89 applied, `billing_launch.live_at` NULL,
+`billing_access_state()`'s first branch returns `beta` while it is null
+(so `has_access()` blocks 0 of 14 accounts), 0 subscriptions,
+customers and billing emails. origin/main contains Build A (`4049cce`).
+
+The original entry:
+Phase 1 ruling 2 said: count the old `subscriptions` table's rows and
+the non-default `profiles.subscription_plan` / `subscription_status`
+values on dev and production, and STOP if anything is there. CLAUDE.md
+asks for a `pg_dump` before any destructive migration on production. 85
+(which drops the table and both columns) was pushed to production on
+2026-12-06, and neither happened for production. The latest production
+dump is `prod-public-20261110-010014.sql`, a month older. What can still
+be checked: Matt counts the old table's rows and those columns in that
+dump himself. It contains password hashes and financial records, so it
+is never read into context. Production had 14 accounts and no billing
+then, so these were most likely the defaults. Payments.md section 13,
+"Existing users are safe", item 2, records it as a gap.
+
+## The Stripe portal can pause, release a schedule and lock someone out (2026-12-07)
+
+**Status:** the schedule release is handled (ruled 2026-12-07; Sorrel's
+own founding cancel). The pause is open until Matt turns it off. Raised
+2026-12-07 twice: once on the portal probe, once while building the
+founding cancel.
+
+- **Cancel releases a founding schedule.** On a test clock, the
+  portal's cancel on a schedule-managed subscription released the
+  schedule, and Reactivate then charged $6.99. The founding payments
+  were lost. Founding members now use a portal configuration with cancel
+  off, and cancel in Settings → Billing (Payments.md 3.3 and 13).
+- **"Pause plan" is on in the default portal configuration.** A paused
+  subscription isn't trialing, active or past_due, so
+  `billing_access_state()` would send a paying person to
+  `/billing/ended`. Matt: Settings → Billing → Customer portal → turn off
+  pausing, in the sandbox and in live mode. The founding configuration
+  already has it off. Launch blocker 9.
+
+## Build B: the founding consent links a page that doesn't exist (2026-12-07)
+
+**Status:** open, launch blocker 9. Raised 2026-12-01 (queue:
+"`/beta` header copy and `/beta/terms`") and 2026-12-07 (Build B). The
+founding consent sentence reads "I've read the Founding 50 terms and
+Terms of Service", with "Founding 50 terms" linking to `/beta/terms`
+(`FOUNDING_TERMS_PATH`). No such route exists yet; it waits on the
+brackets in docs/Founding-Gardeners.md sections 1-2 and legal review. No
+founding enrollment can be agreed to until it is published.
+

@@ -304,12 +304,19 @@ const NOT_EXPORTED = [
   "billing_consents",
   "billing_customers",
   "billing_emails",
+  "billing_invoices",
   "billing_launch",
+  // Build B (migration 90): billing records too -- the claim, the invoices
+  // Stripe already lists, and referrals (whose other side is someone
+  // else's account).
+  "founding_claims",
   "founding_members",
   "founding_places",
   "import_pairings",
   "imports",
   "notifications",
+  "referral_rewards",
+  "referrals",
   "same_bill_answers",
   "signup_alert_log",
   "signup_alerts",

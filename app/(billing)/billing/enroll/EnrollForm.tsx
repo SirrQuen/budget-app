@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { TRIAL_USED_LINE, formatCents, perPeriod, startLabel, type Plan, type Start } from "@/lib/billing";
 import { TERMS_PATH } from "@/lib/legal";
+import { FOUNDING_TERMS_PATH } from "@/lib/billing";
 
 /** What one plan shows for one way of starting. */
 export type StartView = {
@@ -61,7 +62,6 @@ export function EnrollForm({
   const selectedPlan = options.find((o) => o.plan === plan) ?? options[0];
   const selected = selectedPlan.starts[start] ?? selectedPlan.starts.now!;
   const saving = annualSaving(options);
-  const termsIdx = selected.wording.lastIndexOf("Terms of Service");
 
   return (
     <form action={action} onSubmit={submit} className="mt-6 flex flex-col gap-6">
@@ -147,20 +147,7 @@ export function EnrollForm({
           onChange={(e) => setConsent(e.target.checked)}
           className="mt-1 h-4 w-4 shrink-0 accent-action"
         />
-        <span>
-          {termsIdx >= 0 ? (
-            <>
-              {selected.wording.slice(0, termsIdx)}
-              <Link href={TERMS_PATH} target="_blank" rel="noopener" className={INLINE_LINK}>
-                Terms of Service
-                <span className="sr-only"> (opens in a new tab)</span>
-              </Link>
-              {selected.wording.slice(termsIdx + "Terms of Service".length)}
-            </>
-          ) : (
-            selected.wording
-          )}
-        </span>
+        <ConsentText wording={selected.wording} />
       </label>
       <input type="hidden" name="wording" value={selected.wording} />
 
@@ -176,4 +163,35 @@ export function EnrollForm({
       </div>
     </form>
   );
+}
+
+const LINKED: { phrase: string; href: string }[] = [
+  { phrase: "Founding 50 terms", href: FOUNDING_TERMS_PATH },
+  { phrase: "Terms of Service", href: TERMS_PATH },
+];
+
+/**
+ * The consent sentence, exactly as recorded, with the terms it names as
+ * links (new tab, so the form isn't lost).
+ */
+export function ConsentText({ wording }: { wording: string }) {
+  const parts: React.ReactNode[] = [];
+  let rest = wording;
+  let key = 0;
+  for (;;) {
+    const next = LINKED.map((l) => ({ ...l, at: rest.indexOf(l.phrase) }))
+      .filter((l) => l.at >= 0)
+      .sort((a, b) => a.at - b.at)[0];
+    if (!next) break;
+    parts.push(rest.slice(0, next.at));
+    parts.push(
+      <Link key={key++} href={next.href} target="_blank" rel="noopener" className={INLINE_LINK}>
+        {next.phrase}
+        <span className="sr-only"> (opens in a new tab)</span>
+      </Link>,
+    );
+    rest = rest.slice(next.at + next.phrase.length);
+  }
+  parts.push(rest);
+  return <span>{parts}</span>;
 }

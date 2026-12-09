@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { authErrorMessage } from "@/lib/auth/errors";
 import { checkInviteCode, INVITE_CODE_FIELD } from "@/lib/auth/inviteCode";
 import { clean } from "@/lib/displayName";
+import { normaliseReferralCode } from "@/lib/billing";
 import { validateSignup, type SignupField, type SignupValues } from "@/lib/signupValidation";
 
 export type SignupActionState =
@@ -21,7 +22,10 @@ export type SignupConnection = () => Promise<{
 //
 // Collects everything a new account needs, so nobody finishes setup in
 // Settings: email, password, first name (required), last name and nickname
-// (optional). Nothing else -- every extra field is data we'd then hold.
+// (optional). Nothing else -- every extra field is data we'd then hold --
+// except, once billing is live, a friend's invite code (optional;
+// Payments.md 3.2), which handle_new_user() keeps only when it belongs to a
+// Founding 50 member (migration 90).
 //
 // The form validates the same rules inline (lib/signupValidation.ts); this is
 // the authoritative pass, and the one a no-JS submit gets.
@@ -52,6 +56,7 @@ export async function createAccount(
   const firstName = clean(values.firstName)!;
   const lastName = clean(values.lastName);
   const preferredName = clean(values.preferredName);
+  const referralCode = normaliseReferralCode(formData.get("referralCode"));
 
   const { auth, origin } = await connect();
 
@@ -67,6 +72,8 @@ export async function createAccount(
         first_name: firstName,
         ...(lastName ? { last_name: lastName } : {}),
         ...(preferredName ? { preferred_name: preferredName } : {}),
+        // Judged only by the database, after launch (ruling 6).
+        ...(referralCode ? { referral_code: referralCode } : {}),
       },
     },
   });

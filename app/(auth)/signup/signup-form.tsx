@@ -13,7 +13,7 @@ import { ErrorMessage } from "@/components/ui/ErrorMessage";
 import { PRIVACY_PATH, TERMS_PATH } from "@/lib/legal";
 import { rememberSignupEmail } from "@/lib/auth/signupEmailHandoff";
 import { NAME_MAX, PREFERRED_NAME_MAX } from "@/lib/displayName";
-import type { Start } from "@/lib/billing";
+import { REFERRAL_SIGNUP_HINT, type Start } from "@/lib/billing";
 import {
   PASSWORD_RULES,
   validateSignup,
@@ -48,7 +48,7 @@ const FIELD_ORDER: SignupField[] = [
 // everything the user typed -- React resets uncontrolled fields after a form
 // action. Each field validates when the user leaves it, and again as they
 // edit it once it has shown an error; submit validates everything.
-export function SignupForm({ start = null }: { start?: Start | null }) {
+export function SignupForm({ start = null, askReferral = false }: { start?: Start | null; askReferral?: boolean }) {
   const [state, action, pending, submit] = useActionForm<SignupActionState>(
     signup,
     undefined,
@@ -60,6 +60,10 @@ export function SignupForm({ start = null }: { start?: Start | null }) {
   // Private beta. Judged only by the server (lib/auth/inviteCode.ts), so
   // it has no client-side rule; this is just the value and its server error.
   const [inviteCode, setInviteCode] = useState("");
+  // A friend's invite code (Payments.md 3.2): optional, never checked here
+  // or said to be wrong -- a code that isn't a Founding 50 member's is
+  // ignored without comment (ruling 6).
+  const [referralCode, setReferralCode] = useState("");
   const router = useRouter();
 
   // The screen a cross-device signup leaves behind on this computer. No
@@ -198,6 +202,21 @@ export function SignupForm({ start = null }: { start?: Start | null }) {
       >
         <Input {...bind("confirmPassword")} type="password" autoComplete="new-password" required />
       </FormField>
+
+      {askReferral ? (
+        <FormField label="Friend's invite code" htmlFor="referralCode" hint={REFERRAL_SIGNUP_HINT}>
+          <Input
+            id="referralCode"
+            name="referralCode"
+            value={referralCode}
+            onChange={(e) => setReferralCode(e.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={40}
+          />
+        </FormField>
+      ) : null}
 
       {serverResult?.error && !serverResult.field ? (
         <ErrorMessage message={serverResult.error} />

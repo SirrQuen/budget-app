@@ -139,7 +139,7 @@ hello@mysorrel.com
 
 # Terms of Service
 
-**Last updated: December 5, 2026**
+**Last updated: December 7, 2026**
 
 These terms govern your use of Sorrel, operated by **MW Cyber Architects LLC**. By creating an account you agree to them.
 
@@ -156,6 +156,8 @@ Sorrel is unfinished software being tested. That means:
 **Keep your existing system running.** If you're moving from a spreadsheet or another app, don't stop using it. Sorrel is not yet somewhere to keep your only copy of anything.
 
 The beta is free. We'll tell you before that changes, and you'll be able to decline.
+
+**When Sorrel launches,** your account and everything in it stay exactly as they are. Choose a plan within 30 days to keep using it. If you don't, we'll keep your data for 12 months so it's here if you come back.
 
 ## Sorrel is not financial advice
 
