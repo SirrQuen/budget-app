@@ -1,7 +1,7 @@
 Sent:      not yet
 Migration: 90
 Merge:     8b6dda4 (squashed from billing-build-b, 2026-12-08)
-Deployed:  not yet
+Deployed:  2026-12-08 (mysorrel.com; live_at null, so /terms still shows December 5, 2026)
 
 ---
 
