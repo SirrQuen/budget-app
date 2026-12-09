@@ -31,8 +31,8 @@ Nothing here is legal or tax advice. Before launch:
 
 | Plan | Regular | Founding 50 |
 |---|---|---|
-| **Monthly** | **$6.99 / month** after a 14-day free trial | 3 months free, then **50% off the first 6 paid months** (about $3.50 each; the screen shows Stripe's exact figure), then $6.99 |
-| **Annual** | **$70 / year** after a 14-day free trial (save 17% vs $83.88) | 3 months free, then **$35 for the first year**, then $70 / year |
+| **Monthly** | **$6.99 / month** after a 31-day free trial | 3 months free, then **50% off the first 6 paid months** (about $3.50 each; the screen shows Stripe's exact figure), then $6.99 |
+| **Annual** | **$70 / year** after a 31-day free trial (save 17% vs $83.88) | 3 months free, then **$35 for the first year**, then $70 / year |
 
 **Stripe fees** at [2.9% + 30¢ plus 0.7% for Billing](https://stripe.com/en-us/billing/pricing) (US cards):
 
@@ -47,7 +47,7 @@ The fixed 30¢ is why annual plans keep more per dollar. The enrollment screen n
 
 ### Matt's decisions (2026-12-02)
 
-1. **Regular users get a 14-day free trial,** with a card required up front.
+1. **Regular users get a 31-day free trial,** with a card required up front. (14 days until 2026-12-08; see section 12, "The trial is 31 days".)
 2. **Founding 50 members must claim their offer within 30 days of launch.** After that, it expires and they subscribe at regular prices. Update `docs/Founding-Gardeners.md` §2.2 from "e.g. 60 days" to **30 days**.
 3. **No refunds for partial periods.** Cancelling never cuts access short: the person keeps full access until the end of what they've paid for, or the end of their free trial. **Cancelling and deleting an account are separate actions** (section 7).
 4. **After a subscription ends and isn't renewed, there's no access to the app.** The one exception is the "Your subscription has ended" page (section 7), where the person can resubscribe, export their data or delete their account. They can still get to their own data.
@@ -81,7 +81,8 @@ Do these yourself, in the Stripe dashboard. Never paste a secret key into chat o
    - business name **Sorrel**;
    - support email **hello@mysorrel.com**;
    - website **mysorrel.com**;
-   - your terms and privacy URLs.
+   - your terms and privacy URLs;
+   - the business description, which names the regular trial: **31 days** (changed from 14 in the sandbox 2026-12-08).
 4. **Statement descriptor:** **MYSORREL.COM**. This is what appears on people's card statements. Use something recognisable, because unrecognised charges become chargebacks.
 5. **Branding** (Settings → Branding): the Sorrel mark, the dark background and gold accent `#E8B44A`.
 
@@ -138,7 +139,7 @@ Do these yourself, in the Stripe dashboard. Never paste a secret key into chat o
     It prints a `whsec_…` signing secret. Paste it into `.env.local` as `STRIPE_WEBHOOK_SECRET`.
 17. **For Vercel previews:** Developers → Webhooks → **Add endpoint**, using the preview URL plus `/api/stripe/webhook` and the event list from section 6. Put its signing secret in Vercel's Preview environment.
 18. **Live mode, at launch only:**
-    - repeat steps 7–13a in live mode, including the payment methods (13a) and pausing off in the portal (9);
+    - repeat steps 7–13a in live mode, including the payment methods (13a) and pausing off in the portal (9), and check the business description (3) says 31 days;
     - create a live restricted key;
     - add a live webhook endpoint for `https://mysorrel.com/api/stripe/webhook`;
     - put the live keys in Vercel's **Production** environment only.
@@ -239,7 +240,7 @@ Reached from **Settings → Billing** and from a calm dashboard line once billin
 | When | Sent by | What it says |
 |---|---|---|
 | Enrollment complete | Sorrel (Resend) | The full schedule from §4, how to cancel, links to terms |
-| **14 days** before the free months end | Sorrel | First charge amount and date, how to cancel |
+| **14 days** before the free time ends (the regular 31-day trial, or the founding 3 months) | Sorrel | First charge amount and date, how to cancel |
 | 7 days before the free months end | Stripe (trial reminder setting) | Stripe's own reminder; a backup for card network rules |
 | Each payment | Stripe | Receipt |
 | 14 days before the founding discount ends | Sorrel | "Your founding price ends after your payment on [date]; from [date] it's $6.99 / month." A courtesy; ask the lawyer whether it's required. |
@@ -340,7 +341,7 @@ The flow:
    - Any referral rewards not yet applied are dropped.
    - If the deleted person was a referred friend who hadn't reached their third paid month, that referral never qualifies.
 7. **Coming back later** means a brand-new account at regular prices, with no founding offer.
-   - **Decision for Matt:** whether a returning person gets another 14-day free trial. I'd recommend **one free trial per person**. At checkout, Sorrel asks Stripe whether a customer with that email has had a trial before, using Stripe's records, so Sorrel stores nothing after deletion. If they have, they subscribe without a trial.
+   - **Decision for Matt:** whether a returning person gets another free trial. I'd recommend **one free trial per person**. At checkout, Sorrel asks Stripe whether a customer with that email has had a trial before, using Stripe's records, so Sorrel stores nothing after deletion. If they have, they subscribe without a trial.
 
 ---
 
@@ -383,7 +384,7 @@ The terms carry the same sentence (added to docs/legal/privacy-and-terms.md, the
 ### Terms of Service (new sections)
 
 - subscriptions, prices and automatic renewal;
-- free trials and when the first charge happens;
+- free trials (31 days for regular users, 3 months for the Founding 50) and when the first charge happens;
 - how to cancel and when it takes effect;
 - refunds: none for partial periods; cancelling keeps access until the end of the paid period or trial;
 - what happens when a subscription ends: no app access, but export and deletion stay available, and data is kept for 12 months (with emails 30 and 7 days before deletion);
@@ -456,7 +457,7 @@ Test mode only; BILLING_LIVE_AT gates everything on production.
   - /api/stripe/webhook: signature check, event-id idempotency, the
     section 6 events, writes only here with the server-only key.
   - Checkout (subscription mode, client_reference_id = user id set on
-    the server, terms consent required, 14-day trial for regular users, card required).
+    the server, terms consent required, 31-day trial for regular users, card required).
   - /billing/enroll with Stripe's preview figures, an unticked consent
     checkbox, the copy from section 4; the "You're all set" page;
     Settings -> Billing with a portal button.
@@ -536,7 +537,7 @@ These override earlier sections where they differ.
    - The app itself is blocked by the proxy, which sends ended accounts to `/billing/ended`.
    - The check never goes in the `apply_user_timezone` hook.
 4. **Founding enrollment uses setup-mode Checkout.** It collects the card, then the server creates the 3-phase schedule. There's **one forever 50% coupon** (`founding_half`), applied to phase 2 only: `iterations` 6 for monthly, 1 for annual.
-   - Regular users go through subscription-mode Checkout with a 14-day trial.
+   - Regular users go through subscription-mode Checkout with a 31-day trial.
    - **Sorrel records the consent on its side:** the time, the version of the wording, and the amounts and dates shown. That record is evidence if a charge is ever disputed.
    - If setup-mode Checkout doesn't support the terms checkbox, Sorrel's own unticked checkbox is the consent.
 5. **Later dates on the enrollment screen may be calculated** from the first-charge date in Stripe's preview (e.g. "until September 2027").
@@ -582,7 +583,7 @@ Regular users choose how to start. Founding 50 members are unaffected: their 3 f
 
 > **How would you like to start?**
 >
-> (•) **Try it free for 14 days**: $0 today. Then $6.99/month (or $70/year) from [date]. Card needed; cancel any time before [date] and you won't be charged.
+> (•) **Try it free for 31 days**: $0 today. Then $6.99/month (or $70/year) from [date]. Card needed; cancel any time before [date] and you won't be charged.
 >
 > ( ) **Subscribe now**: $6.99 today (or $70 today), then monthly (or yearly). No free trial.
 
@@ -597,9 +598,20 @@ Regular users choose how to start. Founding 50 members are unaffected: their 3 f
 
 - **No migration.** The `enrolled` email already has its no-trial form (from the period end), and the trial reminders (Sorrel's own and Stripe's 7-day one) only follow a trialing subscription. The chosen start is recorded in `billing_consents.shown` (`start`), next to `trial_days`.
 - **Eligibility** (`trialEligible()`, `lib/stripe.ts`): any Stripe subscription ever held under the email ends it, with a trial or without one. The only exception is `incomplete_expired`, a subscription whose first payment never went through. Before this branch only a subscription that had a trial counted.
-- **Figures:** one Stripe preview per plan, charged now; the trial's figures are that preview with the first charge 14 days later (`withStart()`, `lib/billing.ts`). The server checks the start again. A trial asked for after the trial was used is refused with the "already had a free trial" line.
+- **Figures:** one Stripe preview per plan, charged now; the trial's figures are that preview with the first charge `TRIAL_DAYS` (31) days later (`withStart()`, `lib/billing.ts`). The server checks the start again. A trial asked for after the trial was used is refused with the "already had a free trial" line.
 - **`?start=`**: the confirmation email always links to `/dashboard`, so `/signup?start=` is carried in the cookie `sorrel_billing_start` (7 days, httpOnly, `lib/billingStart.ts`). The signup action sets it only once the account exists. Checkout clears it when it opens. `/billing/enroll?start=` takes precedence over the cookie. The privacy policy's cookie paragraph lists it. If the email is opened on another device, the trial is selected, which is the default.
 - **Checkout's button** says "Start trial" or "Subscribe" by itself, depending on whether the session has a trial.
+
+### The trial is 31 days (2026-12-08)
+
+Was 14. Same branch, after Build B merged. Founding 50 unchanged (3 free months).
+
+- **One number:** `TRIAL_DAYS` (`lib/billing.ts`). The enrollment screen's label, "What you'll pay", consent wording and option summary, Stripe's preview date (`previewPlan()`), and Checkout's `trial_period_days` (`checkoutTrial()`) all read it. "You're all set" and the `enrolled` email show the trial end Stripe actually set, so they carry no figure of their own. The consent wording's text is unchanged apart from its date, so `CONSENT_WORDING_VERSION` stays.
+- **Reminders:** Sorrel's email 14 days before the first charge, Stripe's 7 days before. **No migration:** `billing_daily_run()` (migration 90) already sends Sorrel's reminder for any free period over 15 days. The 14-day trial was too short to get it; the 31-day trial gets it on day 17. **The comments in migrations 85 and 90 predate the 31-day trial.** Both say "A regular 14-day trial is covered by the enrollment email and Stripe's 7-day reminder". That's no longer true: regular users now get Sorrel's day-17 reminder as well as Stripe's day-24 one (approved 2026-12-08). The comments are left as written, because applied migrations aren't edited; this note supersedes them. `lib/billing.test.ts` reads the threshold from the latest migration that defines the job, and checks the trial is longer than it.
+- **Agreement check** (`lib/billing.test.ts`): for sign-ups on the 28th–31st, from December 2026 to August 2027 and in February 2028 (leap year), in UTC and America/Chicago, the screen's date, Checkout's days and Stripe's `trial_end` (Checkout finished 10 minutes later) are the same calendar day, 31 days on. A trial counts days, never "a month". Finishing Checkout after midnight makes the first charge one day later than the screen said, never earlier.
+- **Known edge, unchanged:** a trial is 31 × 24 hours, so a sign-up in the last hour before a spring-forward night (or the first hour after a fall-back) lands its first charge on the 32nd (or 30th) calendar day. The screen names that same day, because it formats the same instant.
+- **Stripe sandbox:** Matt changed the business description to "31 days" (2026-12-08). Live mode needs the same at launch (section 2, steps 3 and 18).
+- **Terms:** the subscription sections aren't written yet (section 9, after the lawyer); their list now says 31 days. Testers were told "14 free days" on 2026-12-06; the correction is drafted in `docs/tester-notes/2026-12-08-trial-31-days.md`.
 
 ## 13 · Build B: the Founding 50 and referrals (2026-12-07)
 

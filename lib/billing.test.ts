@@ -8,6 +8,7 @@ import {
   endedHeading,
   billingRedirect,
   centsToDollarsString,
+  checkoutTrial,
   consentWording,
   deletionWithSubscriptionText,
   formatCalendarDate,
@@ -113,7 +114,7 @@ const TRIAL: PlanPreview = {
   plan: "monthly",
   amountCents: 699,
   firstChargeAt: Date.UTC(2026, 11, 19, 18, 0, 0) / 1000,
-  trialDays: 14,
+  trialDays: 31,
 };
 
 test("the consent names the amount and the day of the first charge", () => {
@@ -125,7 +126,7 @@ test("the consent names the amount and the day of the first charge", () => {
     consentWording({ ...TRIAL, plan: "annual", amountCents: 7000, trialDays: 0 }, "UTC"),
     "I agree that Sorrel will charge my card $70.00 today and then $70.00 / year until I cancel. I've read the Terms of Service.",
   );
-  assert.deepEqual(payLines(TRIAL, "UTC"), ["Today: $0", "14 free days, until December 19, 2026", "Then $6.99 / month"]);
+  assert.deepEqual(payLines(TRIAL, "UTC"), ["Today: $0", "31 free days, until December 19, 2026", "Then $6.99 / month"]);
   // Never an exclamation mark beside a figure (CLAUDE.md "Voice").
   assert.doesNotMatch(consentWording(TRIAL, "UTC") + payLines(TRIAL, "UTC").join(" "), /!/);
 });
@@ -153,7 +154,11 @@ test("the trial is selected by default; a link can preselect either; a used tria
   assert.equal(chooseStart("trial", false), "now");
 });
 
-test("the trial moves the first charge 14 days on from the same Stripe figure", () => {
+test("the regular trial is 31 days (2026-12-08; was 14)", () => {
+  assert.equal(TRIAL_DAYS, 31);
+});
+
+test("the trial moves the first charge 31 days on from the same Stripe figure", () => {
   assert.deepEqual(withStart(NOW_MONTHLY, "now"), NOW_MONTHLY);
   const trial = withStart(NOW_MONTHLY, "trial");
   assert.equal(trial.amountCents, 699);
@@ -163,11 +168,11 @@ test("the trial moves the first charge 14 days on from the same Stripe figure", 
 });
 
 test("each option says what it costs today and when the next charge is", () => {
-  assert.equal(startLabel("trial"), "Try it free for 14 days");
+  assert.equal(startLabel("trial"), "Try it free for 31 days");
   assert.equal(startLabel("now"), "Subscribe now");
   assert.equal(
     startSummary(withStart(NOW_MONTHLY, "trial"), "UTC"),
-    "$0 today. Then $6.99 / month from December 19, 2026. Card needed; cancel any time before December 19, 2026 and you won't be charged.",
+    "$0 today. Then $6.99 / month from January 5, 2027. Card needed; cancel any time before January 5, 2027 and you won't be charged.",
   );
   assert.equal(startSummary(NOW_MONTHLY, "UTC"), "$6.99 today, then monthly. No free trial.");
   assert.equal(
@@ -178,6 +183,94 @@ test("each option says what it costs today and when the next charge is", () => {
   assert.match(consentWording(NOW_MONTHLY, "UTC"), /\$6\.99 today/);
   assert.deepEqual(payLines(NOW_MONTHLY, "UTC"), ["Today: $6.99", "Then $6.99 / month"]);
   assert.doesNotMatch(startSummary(NOW_MONTHLY, "UTC") + startSummary(withStart(NOW_MONTHLY, "trial"), "UTC") + TRIAL_USED_LINE, /!/);
+});
+
+// --- One trial length everywhere: the screen, Checkout, Stripe's date ---
+//
+// The enrollment screen names a date (withStart: TRIAL_DAYS * 86 400 s on);
+// Checkout is created with trial_period_days (checkoutTrial); Stripe sets
+// trial_end that many whole days from the subscription's creation, and
+// "You're all set" and the enrollment email show that trial_end. A trial is
+// days, never "a month", so a sign-up on the 28th-31st never lands on a short
+// month's last day or slides a month further.
+
+const DAY = 86_400;
+
+/** "March 3, 2027": the calendar day `days` after y-m-d, by calendar arithmetic alone. */
+function calendarPlus(y: number, m: number, d: number, days: number): string {
+  return formatCalendarDate(new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10));
+}
+
+const MONTH_END_SIGNUPS: [number, number, number][] = [
+  [2026, 12, 28], [2026, 12, 29], [2026, 12, 30], [2026, 12, 31],
+  [2027, 1, 28], [2027, 1, 29], [2027, 1, 30], [2027, 1, 31],
+  [2027, 2, 28], [2028, 2, 28], [2028, 2, 29],
+  [2027, 3, 28], [2027, 3, 31], [2027, 4, 30], [2027, 8, 31],
+];
+
+test("a sign-up on the 28th-31st: the screen, Checkout and Stripe's first charge agree on 31 days", () => {
+  for (const zone of ["UTC", "America/Chicago"]) {
+    for (const [y, m, d] of MONTH_END_SIGNUPS) {
+      // 18:00 UTC: the same calendar day in UTC and in Chicago, CST or CDT.
+      const signUp = Date.UTC(y, m - 1, d, 18, 0, 0) / 1000;
+      const expected = calendarPlus(y, m, d, 31);
+      const label = `${zone} ${y}-${m}-${d}`;
+
+      // The enrollment screen.
+      const shown = withStart({ ...NOW_MONTHLY, firstChargeAt: signUp }, "trial");
+      assert.equal(shown.trialDays, 31, label);
+      assert.equal(startLabel("trial"), "Try it free for 31 days");
+      assert.equal(payLines(shown, zone)[1], `31 free days, until ${expected}`, label);
+      assert.match(startSummary(shown, zone), new RegExp(`from ${expected}\\.`), label);
+      assert.match(consentWording(shown, zone), new RegExp(`\\$6\\.99 on ${expected} `), label);
+
+      // Checkout: the same days, and nothing for "Subscribe now".
+      const checkout = checkoutTrial(shown);
+      assert.equal(checkout.trial_period_days, 31, label);
+      assert.equal(checkout.trial_settings?.end_behavior.missing_payment_method, "cancel");
+      assert.deepEqual(checkoutTrial(NOW_MONTHLY), {});
+
+      // Stripe's trial_end, Checkout finished ten minutes later: the day the
+      // welcome page and the email show is the day the screen named.
+      const created = signUp + 600;
+      const trialEnd = created + checkout.trial_period_days! * DAY;
+      assert.equal(formatInstantDate(trialEnd, zone), expected, label);
+    }
+  }
+  // Spot checks, independent of calendarPlus.
+  const at = (y: number, m: number, d: number) =>
+    payLines(withStart({ ...NOW_MONTHLY, firstChargeAt: Date.UTC(y, m - 1, d, 18) / 1000 }, "trial"), "UTC")[1];
+  assert.equal(at(2027, 1, 31), "31 free days, until March 3, 2027");
+  assert.equal(at(2028, 1, 31), "31 free days, until March 2, 2028");
+  assert.equal(at(2028, 2, 29), "31 free days, until March 31, 2028");
+  assert.equal(at(2026, 12, 31), "31 free days, until January 31, 2027");
+});
+
+test("Checkout finished after midnight charges a day later than the screen said, never earlier", () => {
+  // 23:55 UTC on January 31; Checkout finished at 00:05 on February 1.
+  const signUp = Date.UTC(2027, 0, 31, 23, 55) / 1000;
+  const shown = withStart({ ...NOW_MONTHLY, firstChargeAt: signUp }, "trial");
+  assert.equal(formatInstantDate(shown.firstChargeAt, "UTC"), "March 3, 2027");
+  const trialEnd = signUp + 600 + checkoutTrial(shown).trial_period_days! * DAY;
+  assert.equal(formatInstantDate(trialEnd, "UTC"), "March 4, 2027");
+});
+
+test("Sorrel's 14-day reminder applies to the regular trial (billing_daily_run, latest migration)", () => {
+  const defining = readdirSync(MIGRATIONS)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()
+    .filter((f) => /create (or replace )?function public\.billing_daily_run/.test(readFileSync(join(MIGRATIONS, f), "utf8")));
+  const text = readFileSync(join(MIGRATIONS, defining[defining.length - 1]), "utf8");
+  const body = text.slice(text.search(/create (or replace )?function public\.billing_daily_run/));
+  const fn = body.slice(0, body.indexOf("$$;"));
+  const longer = fn.match(/s\.created_at > interval '(\d+) days'/);
+  const before = fn.match(/v_sub\.first_at\) - v_today <= (\d+) then/);
+  assert.ok(longer && before, "the first-payment reminder found");
+  // Sent for a free period longer than this: the 31-day trial is one.
+  assert.ok(TRIAL_DAYS > Number(longer[1]), `TRIAL_DAYS ${TRIAL_DAYS} > ${longer[1]}`);
+  // 14 days before the first charge, after sign-up, ahead of Stripe's 7.
+  assert.equal(Number(before[1]), 14);
+  assert.ok(TRIAL_DAYS > 14);
 });
 
 const BASE: BillingStatus = {

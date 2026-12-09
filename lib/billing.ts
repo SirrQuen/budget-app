@@ -18,8 +18,14 @@ export const PRICE_LOOKUP_KEY: Record<Plan, string> = {
   annual: "sorrel_annual",
 };
 
-/** Regular users' free trial (decision 1, 2026-12-02). */
-export const TRIAL_DAYS = 14;
+/**
+ * Regular users' free trial (decision 1, 2026-12-02; 31 days, was 14, from
+ * 2026-12-08). Long enough that Sorrel's own first-payment reminder, 14
+ * days before, applies to it as well as Stripe's 7-day one: the daily job
+ * sends it for any free period over 15 days (billing_daily_run(),
+ * migration 90; lib/billing.test.ts checks the two agree).
+ */
+export const TRIAL_DAYS = 31;
 
 /**
  * Days of full access every existing account gets from live_at (section 1).
@@ -258,7 +264,7 @@ export function cancelLine(preview: PlanPreview, timeZone: string | null): strin
 
 // --- Trial or pay now (section 12) ------------------------------------------
 
-/** How a regular user starts: the 14-day trial, or paying today. */
+/** How a regular user starts: the TRIAL_DAYS free trial, or paying today. */
 export type Start = "trial" | "now";
 
 export const STARTS: readonly Start[] = ["trial", "now"];
@@ -292,6 +298,27 @@ export function withStart(preview: PlanPreview, start: Start): PlanPreview {
   }
   if (start === "now") return preview;
   return { ...preview, firstChargeAt: preview.firstChargeAt + TRIAL_DAYS * 86_400, trialDays: TRIAL_DAYS };
+}
+
+/**
+ * The trial part of Checkout's subscription_data for the preview the person
+ * agreed to: nothing for "Subscribe now". Whole days, counted by Stripe from
+ * when the subscription is created. An exact trial_end computed at preview
+ * time leaves a few seconds under the full days by the time Checkout
+ * renders, and Stripe then shows a day fewer than the screen did (seen
+ * 2026-12-05, "13 days free" beside "14 free days"). This way the first
+ * charge is never earlier than the day the screen named -- at most a day
+ * later, if Checkout is finished after midnight.
+ */
+export function checkoutTrial(preview: PlanPreview): {
+  trial_period_days?: number;
+  trial_settings?: { end_behavior: { missing_payment_method: "cancel" } };
+} {
+  if (preview.trialDays === 0) return {};
+  return {
+    trial_period_days: preview.trialDays,
+    trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
+  };
 }
 
 /** The option's label (section 12). */

@@ -15,6 +15,7 @@ import {
   foundingPayLines,
   PLANS,
   TRIAL_USED_LINE,
+  checkoutTrial,
   consentWording,
   isLiveSubscription,
   parseStart,
@@ -50,7 +51,7 @@ function siteUrl(): string {
 /**
  * "Continue to secure payment" on /billing/enroll (Payments.md section 4).
  * Subscription-mode Checkout, card required, the Terms of Service checkbox
- * required, and the start the person chose (section 12): a 14-day trial,
+ * required, and the start the person chose (section 12): a TRIAL_DAYS trial,
  * only for someone who has never subscribed (ruling 8), or paying today.
  * client_reference_id and the subscription's metadata carry the user id,
  * set HERE, on the server -- never by email matching. The consent is
@@ -119,19 +120,8 @@ export async function startCheckoutAction(_prev: CheckoutState, formData: FormDa
       consent_collection: { terms_of_service: "required" },
       subscription_data: {
         metadata: { userid: user.id },
-        ...(trial
-          ? {
-              // Whole days, counted from when the subscription is created.
-              // An exact trial_end computed at preview time leaves a few
-              // seconds under 14 days by the time Checkout renders, and
-              // Stripe shows "13 days free" beside our "14 free days"
-              // (seen 2026-12-05). This way the first charge is never
-              // earlier than the day the screen named -- at most a day
-              // later, if Checkout is finished after midnight.
-              trial_period_days: preview.trialDays,
-              trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
-            }
-          : {}),
+        // The same days the screen named (checkoutTrial(), lib/billing.ts).
+        ...checkoutTrial(preview),
       },
       metadata: { userid: user.id },
       success_url: `${site}/billing/welcome?session_id={CHECKOUT_SESSION_ID}`,
